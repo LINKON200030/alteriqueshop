@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+/* Alterique Shop System — shared styles (plain CSS classes; Tailwind utilities also work) */
+:root{
+  --bg:#F3F1EA; --linen:#EAE7DC; --linen-2:#E3DFD1; --panel:#FBFAF6; --white:#fff;
+  --ink:#111; --ink-2:#3a3b38; --muted:#4a4c48; --line:#dcd8cc; --line-2:#ece9df; --field:#cfcabd;
+  --green:#5f6f64; --green-ink:#3f4d44; --champagne:#C9B28A; --side:#161716; --side-on:#2a2b29;
+  --red-bg:#fbeee9; --red:#7a3a24; --gold-bg:#f4ecdc; --gold:#6a5122; --green-bg:#e3e9e5;
+  --serif:var(--font-cormorant),Georgia,serif; --sans:var(--font-raleway),system-ui,sans-serif;
+  /* POS metrics — the till is a fixed-height app, so these drive the fit */
+  --rail:58px; --ticket-w:340px; --pos-pad:18px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-variant-numeric:lining-nums tabular-nums;line-height:1.45}
+a{color:var(--green-ink)} a:hover{color:var(--ink)}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.sr-only{position:absolute;left:-9999px}
+
+/* Layout — fixed app shell: the page itself never scrolls, panels scroll inside */
+.app{height:100dvh;overflow:hidden;display:flex;position:relative}
+
+/* Left nav is a slim icon rail; it expands over the content so the till never reflows. */
+.side{flex:0 0 var(--rail);width:var(--rail);background:var(--side);color:var(--linen);
+  display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 7px;z-index:40}
+.side.open{position:absolute;top:0;bottom:0;left:0;width:218px;align-items:stretch;padding:10px;
+  box-shadow:2px 0 18px rgba(0,0,0,.28)}
+.side-scrim{position:fixed;inset:0;background:rgba(17,17,17,.38);z-index:39}
+.side .t{display:none;white-space:nowrap}
+.side.open .t{display:inline}
+
+.side .brand{height:44px;width:44px;flex:0 0 auto;display:flex;align-items:center;gap:10px;
+  justify-content:center;border:0;border-radius:10px;background:var(--side-on);color:var(--linen);
+  font-family:var(--serif);font-size:15px;cursor:pointer;padding:0}
+.side .brand .mark{font-size:26px;font-weight:600;line-height:1}
+.side.open .brand{width:auto;justify-content:flex-start;padding:0 12px;background:transparent;font-size:26px;font-weight:600}
+.side.open .brand .mark{display:none}
+.side .brand:hover{background:#30312e}
+
+.side nav{display:flex;flex-direction:column;gap:4px;width:100%;align-items:center;margin-top:6px}
+.side.open nav{align-items:stretch}
+.side nav a{height:44px;width:44px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:12px;
+  color:#cdc9bb;text-decoration:none;border-radius:10px}
+.side.open nav a{width:auto;justify-content:flex-start;padding:0 12px;font-size:14px}
+.side nav a svg{width:21px;height:21px;flex:0 0 auto}
+.side nav a:hover{color:#fff;background:#282925}
+.side nav a.on{background:var(--side-on);color:#fff;font-weight:600}
+
+.side .foot{margin-top:auto;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
+.side.open .foot{align-items:stretch}
+.side .foot .till{font-size:12px;color:#a9a597;padding:0 12px}
+.side .out{height:40px;width:44px;display:flex;align-items:center;justify-content:center;gap:12px;
+  border:0;background:none;color:#a9a597;border-radius:10px;cursor:pointer;font-size:13px}
+.side.open .out{width:auto;justify-content:flex-start;padding:0 12px}
+.side .out svg{width:19px;height:19px;flex:0 0 auto}
+.side .out:hover{color:#fff;background:#282925}
+
+.main{flex:1 1 auto;min-width:0;padding:20px 24px;display:flex;flex-direction:column;gap:18px;
+  overflow-y:auto;overflow-x:hidden}
+.main:has(.pos){padding:0;gap:0;overflow:hidden}
+.split{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.grow{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.aside{flex:1 1 340px;max-width:420px;background:var(--white);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:16px}
+
+/* Header */
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--green);font-weight:600}
+h1{margin:6px 0 0;font-family:var(--serif);font-weight:600;font-size:42px;line-height:1}
+h2{margin:0;font-size:15px;font-weight:600}
+.serif{font-family:var(--serif);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.between{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.small{font-size:13px;color:var(--muted)}
+
+/* Controls */
+.btn{height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--field);background:var(--white);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+.btn:hover{border-color:var(--ink)}
+.btn.dark{background:var(--ink);color:var(--linen);border-color:var(--ink);font-weight:600}
+.btn.dark:hover{background:#000}
+.btn.outline{background:transparent;border-color:var(--ink);font-weight:600}
+.btn.dashed{background:transparent;border:1px dashed #8d8a7f}
+.btn.sm{height:36px;padding:0 12px;font-size:13px}
+.btn.block{width:100%;height:54px;font-size:15px}
+.pill{height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--field);background:transparent;font-size:14px;font-weight:600;cursor:pointer}
+.pill[aria-pressed="true"],.pill[aria-selected="true"]{background:var(--ink);color:var(--linen);border-color:var(--ink)}
+.seg{display:flex;background:#e3dfd3;padding:4px;border-radius:99px}
+.seg button{height:36px;padding:0 16px;border:0;border-radius:99px;background:transparent;font-size:13px;font-weight:600;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--linen)}
+label.lbl{font-size:12px;font-weight:600;color:var(--ink-2)}
+.input,.textarea{width:100%;height:44px;padding:0 14px;border:1px solid var(--field);border-radius:6px;background:var(--white);font-size:14px}
+.textarea{height:auto;padding:12px 14px;resize:vertical;line-height:1.55}
+.field{display:flex;flex-direction:column;gap:6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+
+/* Cards */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.card.white{background:var(--white)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.kpi .k{font-size:12px;color:var(--muted);font-weight:600}
+.kpi .v{font-family:var(--serif);font-size:36px;font-weight:600;margin-top:4px;line-height:1.1}
+.kpi .n{font-size:12px;color:var(--green-ink);margin-top:4px}
+.kpi.alert{background:var(--red-bg);border-color:#e6c2b5}
+.kpi.alert .k,.kpi.alert .v{color:var(--red)}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto}
+.note{background:var(--linen);border-radius:8px;padding:14px;font-size:13px;line-height:1.6}
+
+/* Status chips */
+.chip{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--linen)}
+.chip.prog{background:var(--green-bg);color:#2f3d34}
+.chip.fit{background:var(--gold-bg);color:var(--gold)}
+.chip.ready{background:var(--green);color:#fff}
+.chip.late{background:var(--red-bg);color:var(--red)}
+.chip.done{background:#e9e9e6;color:var(--ink-2)}
+
+/* Tables */
+.table-wrap{overflow-x:auto;background:var(--white);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:middle}
+thead th{font-size:12px;color:var(--muted);background:var(--panel);border-bottom:1px solid var(--line);font-weight:600}
+tbody th{font-weight:600}
+tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+tfoot th,tfoot td{border-top:1px solid var(--ink);border-bottom:0;font-weight:600}
+.num{text-align:right}
+.sub{font-size:12px;color:#5f625e}
+tr.sel{background:var(--linen)}
+tbody tr[data-status][hidden]{display:none}
+
+/* Till — a fixed two-panel POS: services scroll on the left, the ticket is pinned right */
+.pos{height:100%;flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--ticket-w)}
+
+.pos-l{min-width:0;min-height:0;display:flex;flex-direction:column;gap:11px;padding:14px var(--pos-pad)}
+.pos-bar{flex:0 0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.pos-bar h1{font-size:27px;margin:2px 0 0}
+.pos-cats{flex:0 0 auto;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.pos-cats::-webkit-scrollbar{display:none}
+.pos-grid{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:3px}
+.pos-notes{flex:0 0 auto;display:flex;gap:9px;align-items:stretch}
+.pos-notes .btn{flex:0 0 auto;height:auto;white-space:nowrap;align-self:stretch}
+.pos-note{flex:1 1 auto;height:56px;resize:none;transition:height .15s ease}
+.pos-note:focus{height:112px}
+
+/* Ticket: header / scrolling body / pinned foot — totals and the CTA never scroll away */
+.ticket{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--white);border-left:1px solid var(--line)}
+.ticket-h{flex:0 0 auto;display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:13px 15px;border-bottom:1px solid var(--line-2)}
+.ticket-h h2{font-family:var(--serif);font-size:25px;font-weight:600}
+.ticket-b{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:9px 15px 14px;display:flex;flex-direction:column;gap:13px}
+.ticket-f{flex:0 0 auto;padding:11px 15px 13px;border-top:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;gap:9px}
+
+.services{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:9px}
+.svc{text-align:left;min-height:70px;padding:11px 12px;background:var(--panel);border:1px solid var(--line);border-radius:9px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.svc:hover{border-color:var(--ink);background:var(--white)}
+.svc:active{background:var(--linen);transform:translateY(1px)}
+.svc .name{font-size:13.5px;font-weight:600;line-height:1.25}
+.svc .meta{display:flex;justify-content:space-between;align-items:baseline;width:100%;font-size:12px}
+.svc .meta span{color:var(--muted)}
+.svc .meta strong{font-size:15px}
+/* Variable-price services look different on purpose — tapping one asks for a
+   price rather than adding silently, and staff should see that coming. */
+.svc.var{border-style:dashed;border-color:var(--champagne)}
+.svc.var .meta strong{color:var(--gold)}
+.price-edit{border:1px dashed var(--field);background:transparent;border-radius:6px;padding:2px 7px;
+  font:inherit;font-weight:700;cursor:pointer;color:var(--gold)}
+.price-edit:hover{border-color:var(--ink);color:var(--ink);background:var(--linen)}
+.cust{display:flex;gap:11px;align-items:center;padding:8px 11px;background:var(--linen);border-radius:8px}
+.line{display:flex;gap:9px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line-2)}
+.line .t{flex:1 1 auto;min-width:0}
+.line .t b{display:block;font-size:13.5px;line-height:1.3}
+.x{width:26px;height:26px;border:0;background:#f1efe8;border-radius:50%;cursor:pointer;font-size:15px;line-height:1;flex:0 0 auto}
+.x:hover{background:var(--red-bg);color:var(--red)}
+.totals{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.totals div{display:flex;justify-content:space-between;color:var(--muted)}
+.totals .grand{color:var(--ink);align-items:baseline;padding-top:7px;border-top:1px solid var(--ink);margin-top:3px}
+.totals .grand b{font-family:var(--serif);font-size:31px;line-height:1}
+.pays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.pays button{height:40px;border-radius:6px;border:1px solid var(--field);background:var(--white);font-size:12.5px;font-weight:600;cursor:pointer}
+.pays button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.empty{padding:26px 0;text-align:center;color:var(--muted);font-size:13px}
+
+/* Chart */
+.chart{height:220px;display:flex;align-items:flex-end;gap:10px;border-bottom:1px solid var(--field)}
+.bar{flex:1 1 0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;font-size:11px;color:var(--ink-2)}
+.bar i{display:block;width:100%;max-width:64px;border-radius:4px 4px 0 0;background:var(--field)}
+.bar.last i{background:var(--green)}
+.labels{display:flex;gap:10px}
+.labels span{flex:1 1 0;text-align:center;font-size:12px;color:var(--muted)}
+
+/* Partners */
+.partner{min-width:240px;min-height:76px;text-align:left;padding:14px 18px;display:flex;flex-direction:column;justify-content:center;gap:2px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.partner b{font-family:var(--serif);font-size:24px}
+.partner span{font-size:13px;opacity:.85}
+.partner[aria-pressed="true"]{background:var(--ink);color:var(--linen);border-color:var(--ink)}
+
+/* Website editor */
+.hours-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line-2);font-size:14px}
+.hours-row b{width:110px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.photo{background:var(--white);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.photo .img{height:130px;background:var(--linen-2);display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.photo .cap{padding:10px 12px;font-size:13px;display:flex;justify-content:space-between}
+[role="tabpanel"][hidden],[hidden]{display:none!important}
+
+/* Receipt (print) */
+.receipt-page{min-height:100vh;background:var(--linen-2);display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 16px}
+.receipt{width:100%;max-width:340px;background:#fff;padding:24px 22px;display:flex;flex-direction:column;gap:12px;font-size:13px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.receipt .r{display:flex;justify-content:space-between;gap:10px}
+.receipt hr{border:0;border-top:1px dashed #8d8a7f;margin:0;width:100%}
+.tag{width:100%;max-width:340px;background:#fff;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.receipt-actions{display:flex;gap:10px}
+@media print{
+  .receipt-page{background:#fff;padding:0}
+  .receipt,.tag{box-shadow:none}
+  .receipt-actions{display:none}
+}
+
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--linen);padding:14px 20px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+
+/* Responsive — the till is sized for a laptop first (1366x768), then given room on bigger screens */
+
+/* Short laptop screens: trim every fixed row so the ticket foot always clears the fold. */
+@media (max-height:820px){
+  .pos-bar h1{font-size:24px}
+  .pos-l{gap:9px;padding:12px 15px}
+  .svc{min-height:64px;padding:9px 11px}
+  .svc .name{font-size:13px}
+  .pos-note{height:48px}
+  .btn,.pill,.input{height:40px}
+  .btn.block{height:46px;font-size:14px}
+  .pays button{height:37px}
+  .ticket-h{padding:10px 14px}
+  .ticket-h h2{font-size:22px}
+  .totals .grand b{font-size:28px}
+  .avatar{width:36px;height:36px;font-size:13px}
+}
+
+/* Narrow laptops: give the services grid the space instead of the ticket. */
+@media (max-width:1180px){ :root{--ticket-w:308px} .services{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))} }
+
+/* Roomy screens: a wider ticket and larger tap targets. */
+@media (min-width:1600px){
+  :root{--ticket-w:384px;--pos-pad:26px}
+  .pos-bar h1{font-size:34px}
+  .services{grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:11px}
+  .svc{min-height:84px;padding:14px}
+  .svc .name{font-size:15px}
+  .ticket-h h2{font-size:28px}
+  .totals .grand b{font-size:36px}
+}
+
+/* Below a laptop the fixed shell stops making sense — fall back to a normal scrolling page. */
+@media (max-width:900px){
+  .app{height:auto;overflow:visible;flex-direction:column}
+  .side{position:static;width:100%;flex:0 0 auto;flex-direction:row;align-items:center;padding:8px 12px;gap:6px}
+  .side.open{position:static;width:100%;flex-direction:row;box-shadow:none}
+  .side nav{flex-direction:row;flex-wrap:wrap;margin-top:0;width:auto}
+  .side .foot{margin-top:0;margin-left:auto;flex-direction:row;align-items:center;width:auto}
+  .side-scrim{display:none}
+  .main{padding:18px 14px;overflow:visible}
+  .main:has(.pos){padding:18px 14px;overflow:visible}
+  .pos{height:auto;grid-template-columns:1fr;gap:16px}
+  .pos-l{padding:0}
+  .pos-grid{overflow:visible}
+  .ticket{border-left:0;border:1px solid var(--line);border-radius:12px}
+  .ticket-b{overflow:visible}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .aside{max-width:none}
+  h1{font-size:30px}
+}
+@media (max-width:520px){ .grid2{grid-template-columns:1fr} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+
+/* Modal */
+.modal-back{position:fixed;inset:0;background:rgba(17,17,17,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal{background:#fff;border-radius:12px;width:100%;max-width:520px;max-height:90vh;overflow:auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+.modal h2.title{font-family:var(--serif);font-size:28px;font-weight:600}
+.check{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.check input{width:20px;height:20px;margin-top:2px;accent-color:var(--green)}
+.error{background:var(--red-bg);color:var(--red);padding:10px 14px;border-radius:6px;font-size:14px}
+
+/* Live search suggestions */
+.suggest{position:relative;flex:1 1 260px}
+.suggest ul{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:20;list-style:none;margin:0;padding:6px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.08);max-height:320px;overflow:auto}
+.suggest li button{width:100%;text-align:left;padding:10px 12px;border:0;background:transparent;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.suggest li button:hover,.suggest li button[aria-selected="true"]{background:var(--linen)}
+.qty{width:28px;height:28px;border:1px solid var(--field);background:#fff;border-radius:6px;cursor:pointer}
+a.rowlink{color:inherit;text-decoration:none}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:var(--panel)}
+
+/* Thermal printing (80mm) */
+.print-wrap{background:var(--linen-2);min-height:100vh;padding:24px 16px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.slip{width:80mm;max-width:100%;background:#fff;padding:5mm 4mm;font-size:12px;line-height:1.4;color:#000;display:flex;flex-direction:column;gap:6px}
+.slip .r{display:flex;justify-content:space-between;gap:8px}
+.slip hr{border:0;border-top:1px dashed #000;margin:2px 0;width:100%}
+.slip .big{font-size:18px;font-weight:700}
+.slip .copy{text-align:center;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;border:1px solid #000;padding:2px}
+@media print{
+  @page{size:80mm auto;margin:0}
+  body{background:#fff}
+  .no-print,.side,.side-scrim{display:none!important}
+  /* the fixed shell would clip at one page — let print flow normally */
+  .app{height:auto!important;overflow:visible!important;display:block!important}
+  .main,.main:has(.pos){height:auto!important;overflow:visible!important;padding:0!important;display:block!important}
+  .print-wrap{background:#fff;padding:0;gap:0}
+  .slip{box-shadow:none;break-after:page;page-break-after:always}
+  /* Without this the last slip also forces a break, so every job ends with a
+     blank page — on an auto-cut printer that is a wasted cut on every order. */
+  .slip:last-child{break-after:auto;page-break-after:auto}
+}

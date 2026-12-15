@@ -1,0 +1,74 @@
+import { NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
+import { checkAgent } from "@/lib/agentAuth";
+import PrintJob from "@/models/PrintJob";
+import Order from "@/models/Order";
+import Customer from "@/models/Customer";
+import { getSettings } from "@/models/Settings";
+import { renderJob, renderTestPage } from "@/lib/escpos";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+// If an agent dies mid-job the row would sit in "printing" forever, so anything
+// claimed longer ago than this is handed out again.
+const STALE_MS = 2 * 60 * 1000;
+const MAX_ATTEMPTS = 3;
+
+// GET /api/agent/next — claim the oldest queued job and return it as ESC/POS bytes.
+// 204 when there is nothing to do.
+export async function GET(req) {
+  const denied = checkAgent(req, NextResponse);
+  if (denied) return denied;
+
+  await connectDB();
+  const agent = req.nextUrl.searchParams.get("agent") || "print-agent";
+
+  // Return abandoned jobs to the queue before looking for new work.
+  await PrintJob.updateMany(
+    { status: "printing", claimedAt: { $lt: new Date(Date.now() - STALE_MS) }, attempts: { $lt: MAX_ATTEMPTS } },
+    { $set: { status: "queued" }, $unset: { claimedAt: "", claimedBy: "" } }
+  );
+  // Anything that has already failed repeatedly stops being retried, so one bad
+  // job cannot block the queue behind it forever.
+  await PrintJob.updateMany(
+    { status: "printing", claimedAt: { $lt: new Date(Date.now() - STALE_MS) }, attempts: { $gte: MAX_ATTEMPTS } },
+    { $set: { status: "failed", lastError: "Gave up after repeated attempts" } }
+  );
+
+  // Atomic claim — two agents can run without printing the same receipt twice.
+  const job = await PrintJob.findOneAndUpdate(
+    { status: "queued" },
+    { $set: { status: "printing", claimedAt: new Date(), claimedBy: agent }, $inc: { attempts: 1 } },
+    { sort: { createdAt: 1 }, new: true }
+  );
+  if (!job) return new NextResponse(null, { status: 204 });
+
+  const shop = await getSettings();
+
+  try {
+    let bytes;
+    if (job.kind === "test") {
+      bytes = renderTestPage(shop);
+    } else {
+      const order = await Order.findOne({ orderNo: job.orderNo }).lean();
+      if (!order) throw new Error(`Order ${job.orderNo} no longer exists`);
+      const customer = await Customer.findById(order.customer).lean();
+      bytes = renderJob({ order, customer, shop, copies: job.copies });
+    }
+
+    return NextResponse.json({
+      id: String(job._id),
+      orderNo: job.orderNo,
+      kind: job.kind,
+      bytesB64: Buffer.from(bytes).toString("base64"),
+    });
+  } catch (err) {
+    // Rendering failed — that is our bug, not the printer's. Fail it outright
+    // rather than handing the agent something it cannot print.
+    job.status = "failed";
+    job.lastError = String(err?.message || err).slice(0, 300);
+    await job.save();
+    return new NextResponse(null, { status: 204 });
+  }
+}
