@@ -16,6 +16,17 @@ app **hosted over HTTPS**, and the shop laptop acting only as a browser.
 3. Under **Network Access**, add only your host's egress IPs. Do **not** leave
    `0.0.0.0/0` in place.
 4. Turn on Atlas backups (see §3).
+5. After every deploy of a new version, and after any restore, run:
+
+   ```bash
+   npm run ensure-indexes
+   ```
+
+   It builds the indexes the app depends on, including the rule **one customer
+   per phone number**. If older data already has two customers sharing a phone,
+   that rule cannot be switched on: the script lists them by customer number.
+   Give one a different phone (or clear it) on the Customers page and run it again.
+   Until it prints "All indexes in place", duplicate customers are still possible.
 
 ### Environment variables
 
@@ -31,6 +42,13 @@ host's environment settings.
 | `BACKUP_DIR` | no | Defaults to `./backups` |
 | `BACKUP_KEEP` | no | Defaults to 14 archives |
 | `PRINT_AGENT_TOKEN` | yes, to print | Shared with the shop's print agent (§5) |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | for email | Emailed receipts and alerts (§4b). Gmail: app password, port 465 |
+| `ALERT_EMAIL` | recommended | Who gets technical-fault emails. Comma-separate several |
+| `ALERT_HOURS` / `ALERT_DAYS` | no | Default `08:30-18:30`, `1-6` (Mon–Sat), UK time |
+| `MONITOR_IN_PROCESS` / `CRON_SECRET` | serverless only | Set `MONITOR_IN_PROCESS=0` and call `/api/cron/monitor` with `Bearer CRON_SECRET` |
+
+After every deploy or restore run `npm run ensure-indexes` (it also fills in the
+payment stage on orders made before it existed).
 
 Set the staff password:
 
@@ -142,6 +160,19 @@ when it was taken. This is what makes the daily report match the drawer:
 - The report's "Total in the drawer" is the sum of payments **in the period**,
   split by method and by kind.
 - "Still owed" is a separate figure about orders, not cash.
+- Taking a balance at collection asks **Paid cash / Paid card**, so card
+  balances are not counted as cash in the drawer.
+
+### Safe against double clicks and dropped wifi
+
+- Every ticket on the till carries its own request id. If the connection drops
+  after the order was saved, pressing *Take order* again returns the **same**
+  order (the till says "Already saved as A-…") instead of a second order and a
+  second payment. If the save really failed, the ticket stays filled in. Just retry.
+- Taking a balance is a conditional update: it only happens while the order is
+  unpaid, so double clicks or two tills at once record it exactly once.
+- On Atlas, an order and its payment row are written in **one transaction**. They
+  land together or not at all, so the cash-up cannot drift from the orders.
 
 If you upgraded an existing database, run the one-off migration so historical
 takings are not invisible:
@@ -156,6 +187,47 @@ originally marked "pay on collection" have no recorded method, so they are
 assumed **cash** and flagged in the output.
 
 ---
+
+## 4b. Payment stages, refunds, receipts and alerts
+
+**Every order is in exactly one payment stage**, shown as a coloured chip on the
+orders list, the customer page, the receipt and the pop-up after taking an order:
+
+| Stage | Meaning |
+|---|---|
+| **Due** | Not fully paid. A deposit may have been taken; the rest is due on collection ("Deposit £10.00 paid · £36.00 due on collection") |
+| **Paid** | Paid in full — at the counter, or when the balance was taken at collection |
+| **Refunded** | The money taken was given back. The order is also cancelled (unless already collected) |
+
+- **Refund**: Orders → the order → **Refund**. A reason is required, and whether
+  the money went back as cash or card. It writes a negative row to the cash-up on
+  the day of the refund, and the order leaves the sales figures. Clicking twice,
+  or on two tills, refunds once.
+- An order with nothing paid shows **Cancel** instead — no money moves.
+- An order can no longer be set to "cancelled" without going through Refund/Cancel.
+
+**Sending the receipt.** After taking an order (and from Orders / the customer
+page) staff can **Email** it (sent by the server, needs SMTP), open **WhatsApp**
+with the receipt typed in, or open a **text message**. Each send is recorded on
+the order. Typing an email for a customer with none on file saves it.
+
+**Technical alerts by email.** A watchdog checks every minute and emails
+`ALERT_EMAIL` when, during shop hours:
+
+- the print agent has not checked in for 3 minutes,
+- the printer has been out of paper / cover open / off / unreachable for 2 minutes,
+- receipts have failed, or one has waited more than 5 minutes,
+- the database is unreachable, or the server hits an unexpected error.
+
+Each problem is emailed once, reminded every 2 hours while it lasts, and a
+"Resolved:" email follows when it clears. **Settings → Alerts** shows what is
+active and has **Send a test alert**. Without SMTP the alerts go to the server log.
+
+**Staff warnings on screen.** Every page has a bar at the top that appears only
+when something is wrong, in plain words with steps: printer out of paper / cover
+open / off, printer agent not running, receipts failed (with **Retry printing**),
+**network dropped** (this till lost its connection — check the wifi), or the shop
+system not answering. It turns green ("Connection is back") when it recovers.
 
 ## 5. The 80mm thermal printer
 
@@ -199,16 +271,19 @@ openssl rand -hex 32
 
 Rotating this token revokes the agent **without** signing any till out.
 
-**2. Connect the printer.** Two supported routes:
+**2. Connect the printer by IP address.** The printer must be on the shop
+network (Ethernet cable or WiFi model) — USB is no longer supported, because a
+network printer can report *why* it is not printing.
 
-| | Config | Notes |
-|---|---|---|
-| **Network / WiFi printer** | `PRINTER_HOST`, `PRINTER_PORT=9100` | **Recommended.** Raw TCP. No Windows driver needed at all |
-| **USB printer** | `PRINTER_SHARE` | Share it in Windows (Printer properties → Sharing), then use `\localhost\ShareName` |
+1. Find its IP: switch the printer **off**, hold **FEED**, switch it **on**. It
+   prints a settings page with its IP address.
+2. In the router, give that printer a **fixed IP** (a "DHCP reservation").
+   Otherwise the address can change after a power cut and printing stops.
+3. In `agent/.env.agent`: `PRINTER_IP=192.168.1.50` and `PRINTER_PORT=9100`.
 
-Most 80mm printers (Epson TM-T82/T88, Xprinter XP-N160II, Bixolon) have an
-Ethernet or WiFi model. If you are still buying one, **buy the network version** —
-it avoids Windows driver problems entirely.
+The agent asks the printer for its status before each job (paper, cover,
+errors) and only sends receipts while it is ready, so a receipt sent while the
+paper is out simply waits and prints once the roll is changed.
 
 **3. Copy the config and start the agent** on the shop laptop:
 
@@ -224,8 +299,9 @@ shows whether the agent is online, and **Print a test page** sends a real job.
 
 ### Keeping the agent running
 
-The agent must be running whenever the shop is open. On Windows, the simplest
-reliable option is Task Scheduler:
+The agent must be running whenever the shop is open. Simplest: put a shortcut
+to `agent\start-printer-agent.bat` in the Startup folder (Win+R → `shell:startup`).
+It restarts the agent if it ever stops. Or use Task Scheduler:
 
 ```
 Program:   C:\Program Files
@@ -245,8 +321,9 @@ The Settings page is the first place to look.
 | What you see | What it means |
 |---|---|
 | "Agent never seen" | The agent has never run. Start it |
-| "Agent last seen N min ago" | It has stopped, or the laptop is offline. Restart it |
+| "Agent offline · last seen …" | It has stopped, or the laptop is offline. Restart it. The agent checks in every couple of seconds even with nothing to print, so this is never a false alarm from a quiet spell |
 | "N jobs failed" | Printer off, out of paper, or jammed. Fix it, then **Retry failed** |
+| Printer chip: Out of paper / Cover open / Not answering | Shown on Settings and in the staff bar, with steps. The agent window shows the same steps in a box |
 | Jobs waiting, agent online | Printer is reachable but slow — check for a jam |
 
 A failed job is **not** lost. Clear the fault and press **Retry failed** in
@@ -310,6 +387,8 @@ instead, so history stays readable. Only a never-sold service is truly removed.
 
 These are known gaps, not oversights:
 
+- **Email needs SMTP settings.** Until `SMTP_*` are set, emailed receipts are
+  refused with a clear message and alerts only go to the server log.
 - **Not yet run against a real printer.** The whole path has been tested end to
   end against a simulated 80mm printer — the ESC/POS output was captured and
   decoded, and column alignment, the `£` symbol, bold/double-height, cuts, the
@@ -317,6 +396,4 @@ These are known gaps, not oversights:
   hardware proves the physical alignment. Print a test page from Settings first.
 - **No per-staff logins.** One shared password means the system cannot tell you
   *who* took an order. That is CLAUDE.md next-step 7.
-- **No cancel/refund flow.** The `Payment` model already supports negative
-  `refund` rows, but nothing writes them yet.
 - **Garment photos** are not implemented; the button is a placeholder.

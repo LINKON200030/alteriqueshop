@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import { connectDB } from "@/lib/db";
 import { COOKIE, createSessionToken, sessionCookie } from "@/lib/auth";
 import { checkStaffPassword, staffCredentialConfigured } from "@/lib/password";
@@ -6,7 +7,7 @@ import { clientKey, gateLogin, recordFailure, clearFailures } from "@/models/Log
 
 export const runtime = "nodejs"; // scrypt and mongoose both need Node, not Edge
 
-export async function POST(req) {
+export const POST = route(async (req) => {
   if (!staffCredentialConfigured() || !process.env.AUTH_SECRET) {
     return NextResponse.json(
       { error: "Sign-in is not configured. Set STAFF_PASSWORD_HASH and AUTH_SECRET." },
@@ -45,4 +46,4 @@ export async function POST(req) {
   const res = NextResponse.json({ ok: true });
   res.cookies.set(COOKIE, await createSessionToken(), sessionCookie());
   return res;
-}
+});

@@ -31,5 +31,27 @@ const PrintJobSchema = new mongoose.Schema(
 
 // Oldest first — receipts must print in the order they were taken.
 PrintJobSchema.index({ status: 1, createdAt: 1 });
+// Printed jobs are only history; drop them after 90 days so the queue stays small.
+PrintJobSchema.index(
+  { printedAt: 1 },
+  { expireAfterSeconds: 90 * 24 * 60 * 60, partialFilterExpression: { status: "done" } }
+);
 
 export default mongoose.models.PrintJob || mongoose.model("PrintJob", PrintJobSchema);
+
+// When each print agent last polled. Updated on every poll, not only when a job
+// prints, so a quiet afternoon does not make a healthy agent look offline.
+// The agent also reports what the printer itself says (paper out, cover open,
+// not answering…), so staff get told exactly what to fix.
+const AgentStatusSchema = new mongoose.Schema(
+  {
+    _id: String,
+    lastSeen: Date,
+    printerState: String, // a key of PRINTER_HELP in src/lib/printerHelp.js
+    printerDetail: String,
+    printerSince: Date, // when the current state began
+    printerAddress: String, // e.g. 192.168.1.50:9100
+  },
+  { versionKey: false }
+);
+export const AgentStatus = mongoose.models.AgentStatus || mongoose.model("AgentStatus", AgentStatusSchema);

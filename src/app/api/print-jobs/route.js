@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import { connectDB } from "@/lib/db";
-import PrintJob from "@/models/PrintJob";
+import PrintJob, { AgentStatus } from "@/models/PrintJob";
 import Order from "@/models/Order";
 
 export const dynamic = "force-dynamic";
@@ -9,21 +10,22 @@ export const runtime = "nodejs";
 const VALID_COPIES = ["customer", "shop", "tags"];
 
 // GET /api/print-jobs — recent jobs, so the till can show the queue's health.
-export async function GET() {
+export const GET = route(async () => {
   await connectDB();
-  const jobs = await PrintJob.find({}).sort({ createdAt: -1 }).limit(20).lean();
-  const waiting = await PrintJob.countDocuments({ status: "queued" });
-  const failed = await PrintJob.countDocuments({ status: "failed" });
+  // The agent records a heartbeat on every poll (every couple of seconds), so a
+  // stale lastSeen really does mean it has stopped — not just that nobody printed.
+  const [jobs, waiting, failed, agent] = await Promise.all([
+    PrintJob.find({}).sort({ createdAt: -1 }).limit(20).lean(),
+    PrintJob.countDocuments({ status: "queued" }),
+    PrintJob.countDocuments({ status: "failed" }),
+    AgentStatus.findOne({}).sort({ lastSeen: -1 }).lean(),
+  ]);
 
-  // If nothing has been collected recently the agent is probably not running —
-  // worth surfacing, because otherwise prints just silently pile up.
-  const lastSeen = await PrintJob.findOne({ claimedAt: { $ne: null } }).sort({ claimedAt: -1 }).select("claimedAt claimedBy").lean();
-
-  return NextResponse.json({ jobs, waiting, failed, agentLastSeen: lastSeen?.claimedAt || null, agentName: lastSeen?.claimedBy || null });
-}
+  return NextResponse.json({ jobs, waiting, failed, agentLastSeen: agent?.lastSeen || null, agentName: agent?._id || null, printerState: agent?.printerState || null, printerAddress: agent?.printerAddress || null });
+});
 
 // POST /api/print-jobs — queue a print. Body: { orderNo, copies[] } or { kind: "test" }
-export async function POST(req) {
+export const POST = route(async (req) => {
   await connectDB();
   const body = await req.json().catch(() => ({}));
 
@@ -45,4 +47,4 @@ export async function POST(req) {
 
   const job = await PrintJob.create({ orderNo, copies, kind: "order" });
   return NextResponse.json(job, { status: 201 });
-}
+});

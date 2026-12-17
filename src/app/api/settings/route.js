@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import { connectDB } from "@/lib/db";
 import Settings, { SETTINGS_ID, getSettings } from "@/models/Settings";
 
@@ -6,14 +7,14 @@ export const dynamic = "force-dynamic";
 
 const line = (v, max) => String(v ?? "").trim().slice(0, max);
 
-export async function GET() {
+export const GET = route(async () => {
   await connectDB();
   return NextResponse.json(await getSettings());
-}
+});
 
 // PUT /api/settings — replace the shop details. Upserts, so the first save works
 // even though no document exists yet.
-export async function PUT(req) {
+export const PUT = route(async (req) => {
   await connectDB();
   const body = await req.json().catch(() => ({}));
 
@@ -38,4 +39,4 @@ export async function PUT(req) {
 
   const saved = await Settings.findByIdAndUpdate(SETTINGS_ID, update, { new: true, upsert: true, setDefaultsOnInsert: true }).lean();
   return NextResponse.json(saved);
-}
+});

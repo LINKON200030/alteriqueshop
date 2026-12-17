@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import { connectDB } from "@/lib/db";
 import { checkAgent } from "@/lib/agentAuth";
-import PrintJob from "@/models/PrintJob";
+import PrintJob, { AgentStatus } from "@/models/PrintJob";
 import Order from "@/models/Order";
 import Customer from "@/models/Customer";
 import { getSettings } from "@/models/Settings";
@@ -17,12 +18,15 @@ const MAX_ATTEMPTS = 3;
 
 // GET /api/agent/next — claim the oldest queued job and return it as ESC/POS bytes.
 // 204 when there is nothing to do.
-export async function GET(req) {
+export const GET = route(async (req) => {
   const denied = checkAgent(req, NextResponse);
   if (denied) return denied;
 
   await connectDB();
-  const agent = req.nextUrl.searchParams.get("agent") || "print-agent";
+  const agent = (req.nextUrl.searchParams.get("agent") || "print-agent").slice(0, 60);
+
+  // Heartbeat: proves the agent is alive even when there is nothing to print.
+  await AgentStatus.updateOne({ _id: agent }, { $set: { lastSeen: new Date() } }, { upsert: true });
 
   // Return abandoned jobs to the queue before looking for new work.
   await PrintJob.updateMany(
@@ -71,4 +75,4 @@ export async function GET(req) {
     await job.save();
     return new NextResponse(null, { status: 204 });
   }
-}
+});

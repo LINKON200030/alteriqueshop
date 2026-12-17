@@ -28,6 +28,10 @@ const ItemSchema = new mongoose.Schema(
 const OrderSchema = new mongoose.Schema(
   {
     orderNo: { type: String, required: true, unique: true },
+    // Random id the till generates per ticket. If the wifi drops after the order
+    // is saved but before the till hears back, pressing the button again returns
+    // this same order instead of taking it (and the money) twice.
+    clientRef: { type: String, unique: true, sparse: true },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", required: true, index: true },
     // Snapshot of the customer at order time (for receipts and fast lists)
     customerNo: String,
@@ -51,6 +55,13 @@ const OrderSchema = new mongoose.Schema(
 
     paymentMethod: { type: String, enum: ["card", "cash", "on_collection"], default: "card" },
     paid: { type: Number, default: 0 }, // pence received so far (deposit or full)
+    // Due → Paid → (Refunded). See src/lib/paymentStatus.js. A deposit keeps it Due.
+    paymentStatus: { type: String, enum: ["due", "paid", "refunded"], default: "due", index: true },
+    refundedAmount: { type: Number, default: 0 }, // pence given back
+    refundReason: String,
+    refundedAt: Date,
+    // Receipts sent by email / message, for the record.
+    receiptsSent: [{ via: String, to: String, at: { type: Date, default: Date.now }, _id: false }],
 
     status: { type: String, enum: STATUSES, default: "received", index: true },
     statusHistory: [{ status: String, at: { type: Date, default: Date.now }, _id: false }],
@@ -60,5 +71,10 @@ const OrderSchema = new mongoose.Schema(
 );
 
 OrderSchema.index({ createdAt: -1 });
+// The orders screen: filter by status, soonest due first / newest collected first.
+OrderSchema.index({ status: 1, readyBy: 1, createdAt: -1 });
+OrderSchema.index({ status: 1, collectedAt: -1 });
+// Reports count collections in a period.
+OrderSchema.index({ collectedAt: 1 }, { sparse: true });
 
 export default mongoose.models.Order || mongoose.model("Order", OrderSchema);

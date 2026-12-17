@@ -1,5 +1,82 @@
 # Changelog
 
+## 2026-12-17 — Payment stages, refunds, sending receipts, printer by IP, fault alerts
+
+Verified end to end (38 automated checks) against the built app on a replica set,
+with a simulated network printer and a local mail catcher; the earlier 36
+reliability checks still pass.
+
+- **Three payment stages on every order: Due, Paid, Refunded.** A deposit keeps the
+  order Due with the balance delayed to collection; taking the balance makes it Paid.
+  Shown on the till pop-up, orders list (new "Payment due" and "Refunded" filters),
+  customer page and printed receipt.
+- **Refund / cancel with a reason.** Cash or card, written to the cash-up on the day,
+  excluded from sales. Four simultaneous clicks refund exactly once.
+- **Send the receipt** after taking an order: Email (server-sent), WhatsApp or text
+  message. Every send is logged on the order.
+- **Printer connects by IP address** (`PRINTER_IP`). The agent reads the printer's
+  status and only prints when it is ready; receipts wait through paper-out and
+  print by themselves afterwards. USB/Windows-share printing removed.
+- **Staff warnings with steps** at the top of every page: out of paper, cover open,
+  printer not answering (switch off/on…), agent not running, receipts failed (Retry),
+  **network dropped**, server down. Same steps in the agent's window.
+- **Email alerts to the owner** for technical faults (agent down, printer fault,
+  failed/stuck receipts, database down, server errors) during shop hours, once per
+  problem with 2-hourly reminders and a "Resolved" email. Test button in Settings.
+- `npm run dev:db` for a local database; `ensure-indexes` backfills payment stages.
+
+## 2026-12-17 — Reliability review for heavy, multi-till use
+
+A full review of the system for real-time use: several tills, shop wifi, years of data.
+Every fix below was verified end to end against the built app on a MongoDB replica
+set **and** a standalone server (36 automated checks, including concurrent requests).
+The same checks run against the previous code failed 19 of 36.
+
+### Money and duplicates (most serious)
+- **Dropped wifi no longer duplicates orders.** Each till ticket sends a `clientRef`;
+  a retry returns the same order instead of a second order and second payment.
+  Previously 5 retries made 5 orders and counted the money 5 times.
+- **Double-clicking "Collected" no longer double-counts the balance.** The balance
+  is taken with a conditional update (only while `paid < total`).
+- **Balances at collection ask Cash or Card.** They were always recorded as cash,
+  so card takings showed up in the cash drawer total.
+- **Order + payment are written in one transaction** on Atlas, so the cash-up can
+  never disagree with the orders after a partial failure.
+- **One customer per phone is enforced by a unique index**, so two tills (or a
+  double-clicked Save) cannot create two customer numbers. Previously 6 concurrent
+  saves made 6 customers.
+- Invalid input (a deposit of "5,00", a bad date, a 150% discount, a blank name)
+  is refused with a clear message instead of a NaN total or a 500 error.
+- A rejected ticket no longer uses up an order number.
+
+### Staying usable under load and over time
+- All API routes return JSON errors (`src/lib/route.js`); the till shows a message
+  instead of freezing on "Saving…" when the server or wifi fails (`src/lib/http.js`).
+- Orders list: collected orders show newest first (the newest used to be unreachable
+  past 200), with "Show more" paging and a "Showing X of Y" count. Auto-refreshes
+  every 30s and when the tab regains focus, so two tills see the same status.
+- Indexes for the orders screen, collections report and customer list; report
+  queries run in parallel; customer history totals use an aggregate and the list is capped.
+- Customer search cancels superseded requests, so a slow early answer cannot
+  overwrite the results for what was typed last.
+- `crypto.randomUUID` replaced with `uid()`: on a till opened over plain HTTP the
+  former does not exist, and adding a service to the ticket would throw.
+- Database connection fails fast (8s) instead of hanging for 30s.
+
+### Printing
+- Agent heartbeat on every poll, so Settings shows "offline" only when it really is,
+  not after any 5 quiet minutes. The till warns when a print is queued while the
+  agent is offline.
+- Agent: request timeouts (a stalled connection used to hang it forever), retried
+  acknowledgements (a lost ack caused a duplicate receipt), survives unexpected errors.
+- Printed jobs expire after 90 days.
+
+### New
+- `npm run ensure-indexes` — builds the indexes and lists any customers sharing a
+  phone that block the unique rule. Run after this deploy and after any restore.
+
+---
+
 ## 2026-12-15 — POS layout, security, admin features, direct thermal printing
 
 A single working session. Everything below was built and verified against the

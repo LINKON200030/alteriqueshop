@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import Service, { CATEGORIES } from "@/models/Service";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 // PATCH /api/services/:id — edit a service, or hide/show it with { active }.
 // Changing a price never rewrites past orders: each order item keeps its own
 // snapshot of name/category/unitPrice taken at the time of sale.
-export async function PATCH(req, { params }) {
+export const PATCH = route(async (req, { params }) => {
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -44,11 +45,11 @@ export async function PATCH(req, { params }) {
 
   await service.save();
   return NextResponse.json(service);
-}
+});
 
 // DELETE /api/services/:id — only if it has never been sold. Anything that
 // appears on a past order is hidden instead, so history stays readable.
-export async function DELETE(_req, { params }) {
+export const DELETE = route(async (_req, { params }) => {
   const { id } = await params;
   if (!mongoose.isValidObjectId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -69,4 +70,4 @@ export async function DELETE(_req, { params }) {
 
   await service.deleteOne();
   return NextResponse.json({ ok: true, deleted: true });
-}
+});

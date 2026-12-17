@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { checkAgent } from "@/lib/agentAuth";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 const MAX_ATTEMPTS = 3;
 
 // POST /api/agent/ack — the agent reports what happened. Body: { id, ok, error }
-export async function POST(req) {
+export const POST = route(async (req) => {
   const denied = checkAgent(req, NextResponse);
   if (denied) return denied;
 
@@ -36,4 +37,4 @@ export async function POST(req) {
   await job.save();
 
   return NextResponse.json({ ok: true, status: job.status });
-}
+});

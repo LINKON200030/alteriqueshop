@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { gbp } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
+import { api } from "@/lib/http";
 
 const PERIODS = [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]];
 const PAY = { card: "Card", cash: "Cash", transfer: "Bank transfer" };
@@ -12,11 +13,19 @@ export default function Reports() {
   const [period, setPeriod] = useState("daily");
   const [date, setDate] = useState(today());
   const [r, setR] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    const ctrl = new AbortController();
     setR(null);
-    fetch(`/api/reports?period=${period}&date=${date}`).then((res) => res.json()).then(setR);
-  }, [period, date]);
+    setError("");
+    api(`/api/reports?period=${period}&date=${date}`, { signal: ctrl.signal, timeoutMs: 30000 }).then((res) => {
+      if (res.ok) setR(res.data);
+      else if (!res.aborted) setError(res.error);
+    });
+    return () => ctrl.abort();
+  }, [period, date, attempt]);
 
   const title = r
     ? period === "daily"
@@ -42,7 +51,8 @@ export default function Reports() {
         </div>
       </header>
 
-      {!r && <div className="small">Loading…</div>}
+      {!r && !error && <div className="small">Loading…</div>}
+      {error && <div className="error">{error} <button type="button" className="btn sm" onClick={() => setAttempt((n) => n + 1)}>Try again</button></div>}
       {r && (
         <>
           <div className="kpis">

@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { gbp } from "@/lib/money";
 import { displayPhone } from "@/lib/phone";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
+import { paymentStatusOf, PAYMENT_LABEL } from "@/lib/paymentStatus";
 
 const PAY = { card: "Card", cash: "Cash", on_collection: "Pay on collection" };
 
@@ -54,7 +55,12 @@ function Slip({ o, c, copy, shop: shopInfo }) {
       <div className="r"><span>VAT included (20%)</span><span>{gbp(o.vatIncluded)}</span></div>
       <div className="r big"><span>Total</span><span>{gbp(o.total)}</span></div>
       <div className="r"><span>Paid · {PAY[o.paymentMethod]}</span><span>{gbp(o.paid)}</span></div>
-      <div className="r"><b>Balance due</b><b>{gbp(balance)}</b></div>
+      {paymentStatusOf(o) === "refunded" ? (
+        <div className="r"><b>Refunded</b><b>{gbp(o.refundedAmount || 0)}</b></div>
+      ) : (
+        <div className="r"><b>Balance due</b><b>{gbp(balance)}</b></div>
+      )}
+      <div className="r"><b>Payment</b><b>{PAYMENT_LABEL[paymentStatusOf(o)].toUpperCase()}</b></div>
       {shop && o.garmentNotes && (<><hr /><div><b>Garment notes</b><br />{o.garmentNotes}</div></>)}
       {shop && c?.notes && <div><b>Customer notes</b><br />{c.notes}</div>}
       {!shop && (

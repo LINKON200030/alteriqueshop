@@ -49,3 +49,6 @@ agent/.env.agent
 
 # database backups contain real customer data - never commit these
 backups/
+
+# local development database (npm run dev:db)
+/.localdb/

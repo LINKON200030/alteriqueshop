@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/route";
 import { connectDB } from "@/lib/db";
 import Service, { CATEGORIES } from "@/models/Service";
 import { toPence } from "@/lib/money";
@@ -7,17 +8,17 @@ export const dynamic = "force-dynamic";
 
 // GET /api/services        — active price list (what the till shows)
 // GET /api/services?all=1  — everything including hidden rows (price list admin)
-export async function GET(req) {
+export const GET = route(async (req) => {
   await connectDB();
   const all = req.nextUrl.searchParams.get("all") === "1";
   const services = await Service.find(all ? {} : { active: true })
     .sort({ category: 1, sort: 1, name: 1 })
     .lean();
   return NextResponse.json(services);
-}
+});
 
 // POST /api/services — add a service. Body: { name, category, price (pounds), turnaround, sort }
-export async function POST(req) {
+export const POST = route(async (req) => {
   await connectDB();
   const body = await req.json().catch(() => ({}));
 
@@ -49,4 +50,4 @@ export async function POST(req) {
     active: body.active !== false,
   });
   return NextResponse.json(service, { status: 201 });
-}
+});

@@ -7,6 +7,11 @@ import { toast } from "@/components/Toaster";
 import { gbp } from "@/lib/money";
 import { displayPhone, whatsappLink } from "@/lib/phone";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
+import { api } from "@/lib/http";
+import { paymentStatusOf, paymentSummary, PAYMENT_LABEL } from "@/lib/paymentStatus";
+import SendReceipt from "@/components/SendReceipt";
+
+const PAY_CHIP = { due: "fit", paid: "ready", refunded: "late" };
 
 const STATUS = { received: "Received", in_progress: "In progress", ready: "Ready", collected: "Collected", cancelled: "Cancelled" };
 const CONTACT = { whatsapp: "WhatsApp", sms: "Text message", phone: "Phone call", email: "Email" };
@@ -15,15 +20,16 @@ export default function CustomerDetail() {
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [sending, setSending] = useState(null);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/customers/${id}`);
-    setData(res.ok ? await res.json() : { error: true });
+    const res = await api(`/api/customers/${id}`);
+    setData(res.ok ? res.data : { error: res.status === 404 ? "Customer not found." : res.error });
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
   if (!data) return <div className="small">Loading…</div>;
-  if (data.error) return <div className="error">Customer not found.</div>;
+  if (data.error) return <div className="error">{data.error} <button type="button" className="btn sm" onClick={() => { setData(null); load(); }}>Try again</button></div>;
   const { customer: c, orders, stats } = data;
 
   return (
@@ -49,13 +55,16 @@ export default function CustomerDetail() {
 
       <div className="split">
         <section className="grow">
-          <h2>Order history</h2>
+          <h2>Order history{data.orderCount > orders.length ? ` · latest ${orders.length} of ${data.orderCount}` : ""}</h2>
           {!orders.length && <div className="empty">No orders yet.</div>}
           {orders.map((o) => (
             <div key={o._id} className="card white" style={{ gap: 8 }}>
               <div className="between">
                 <b>{o.orderNo} <span className="sub" style={{ fontWeight: 400 }}>· {fmtDateTime(o.createdAt)}</span></b>
-                <span className="chip">{STATUS[o.status]}</span>
+                <span className="row" style={{ gap: 6 }}>
+                  <span className="chip">{STATUS[o.status]}</span>
+                  {!(o.status === "cancelled" && paymentStatusOf(o) !== "refunded") && <span className={"chip " + PAY_CHIP[paymentStatusOf(o)]}>{PAYMENT_LABEL[paymentStatusOf(o)]}</span>}
+                </span>
               </div>
               <table style={{ fontSize: 13 }}>
                 <tbody>
@@ -65,10 +74,13 @@ export default function CustomerDetail() {
                 </tbody>
               </table>
               <div className="between" style={{ fontSize: 14 }}>
-                <span className="small">{o.discountAmount ? `Discount −${gbp(o.discountAmount)} · ` : ""}{o.paid < o.total ? `${gbp(o.total - o.paid)} to pay` : "Paid"}</span>
+                <span className="small">{o.discountAmount ? `Discount −${gbp(o.discountAmount)} · ` : ""}{paymentSummary(o, gbp)}{o.refundReason ? ` · ${o.refundReason}` : ""}</span>
                 <b>{gbp(o.total)}</b>
               </div>
-              <div className="row"><Link className="btn sm" href={`/print/${o.orderNo}?copies=customer`} target="_blank">Reprint receipt</Link></div>
+              <div className="row">
+                <Link className="btn sm" href={`/print/${o.orderNo}?copies=customer`} target="_blank">Reprint receipt</Link>
+                <button type="button" className="btn sm" onClick={() => setSending(o)}>Send receipt</button>
+              </div>
             </div>
           ))}
         </section>
@@ -86,6 +98,15 @@ export default function CustomerDetail() {
         </aside>
       </div>
 
+      {sending && (
+        <div className="modal-back" onClick={(e) => e.target === e.currentTarget && setSending(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="cs-title">
+            <h2 id="cs-title" className="title">Receipt {sending.orderNo}</h2>
+            <SendReceipt order={sending} customer={c} />
+            <div className="row" style={{ justifyContent: "flex-end" }}><button type="button" className="btn dark" onClick={() => { setSending(null); load(); }}>Done</button></div>
+          </div>
+        </div>
+      )}
       {editing && (
         <CustomerForm
           initial={c}

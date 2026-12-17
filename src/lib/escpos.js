@@ -9,6 +9,7 @@
 import { gbp } from "@/lib/money";
 import { displayPhone } from "@/lib/phone";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
+import { paymentStatusOf, PAYMENT_LABEL } from "@/lib/paymentStatus";
 
 // 80mm paper at Font A is 48 characters wide. 58mm paper would be 32.
 export const COLS = 48;
@@ -145,9 +146,12 @@ export function renderSlip({ order: o, customer: c, shop, copy }) {
   }
   r.pair("VAT included (20%)", gbp(o.vatIncluded));
   r.size(1).bold(true).pair("TOTAL", gbp(o.total)).bold(false).size(0);
-  r.pair("Paid", gbp(o.paid));
+  r.pair(o.paid < o.total && o.paid > 0 ? "Deposit paid" : "Paid", gbp(o.paid));
+  const pstatus = paymentStatusOf(o);
   const balance = o.total - o.paid;
-  if (balance > 0) r.bold(true).pair("BALANCE DUE", gbp(balance)).bold(false);
+  if (pstatus === "refunded") r.bold(true).pair("REFUNDED", gbp(o.refundedAmount || 0)).bold(false);
+  else if (balance > 0) r.bold(true).pair("BALANCE DUE ON COLLECTION", gbp(balance)).bold(false);
+  r.bold(true).pair("PAYMENT", PAYMENT_LABEL[pstatus].toUpperCase()).bold(false);
 
   if (isShop && o.garmentNotes) {
     r.divider().bold(true).line("Garment notes").bold(false).wrapped(o.garmentNotes);

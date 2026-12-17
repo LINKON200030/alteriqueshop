@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CustomerSearch from "@/components/CustomerSearch";
 import CustomerForm from "@/components/CustomerForm";
 import PrintChooser from "@/components/PrintChooser";
 import PriceModal from "@/components/PriceModal";
 import { toast } from "@/components/Toaster";
+import { api, uid } from "@/lib/http";
 import { gbp, calcTotals, toPence } from "@/lib/money";
 import { displayPhone } from "@/lib/phone";
 
@@ -29,13 +30,18 @@ export default function Till() {
   const [saved, setSaved] = useState(null);
   // { service, lineKey? } — set while asking for a variable price
   const [asking, setAsking] = useState(null);
+  // One id per ticket. If the connection drops after the server saved the order,
+  // pressing the button again sends the same id and gets the same order back —
+  // never a second order and a second payment. A new id is made once it is saved.
+  const ticketRef = useRef(null);
 
   useEffect(() => {
-    fetch("/api/services").then((r) => r.json()).then(setServices).catch(() => toast("Could not load the price list"));
+    api("/api/services").then((r) => (r.ok ? setServices(r.data) : toast(r.error || "Could not load the price list")));
   }, []);
 
   const shown = services.filter((s) => s.category === cat);
-  const discount = { type: discType, value: discType === "amount" ? toPence(discValue) : Number(discValue) || 0 };
+  const discNum = discType === "amount" ? toPence(discValue) : Number(discValue);
+  const discount = { type: discType, value: Number.isFinite(discNum) ? discNum : 0 };
   const totals = useMemo(() => calcTotals(lines, discount), [lines, discType, discValue]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function add(s) {
@@ -47,7 +53,7 @@ export default function Till() {
     setLines((ls) => {
       const found = ls.find((l) => l.serviceId === s._id && !l.note);
       if (found) return ls.map((l) => (l === found ? { ...l, qty: l.qty + 1 } : l));
-      return [...ls, { key: crypto.randomUUID(), serviceId: s._id, name: s.name, unitPrice: s.price, qty: 1, note: "", priceType: "fixed" }];
+      return [...ls, { key: uid(), serviceId: s._id, name: s.name, unitPrice: s.price, qty: 1, note: "", priceType: "fixed" }];
     });
   }
 
@@ -59,7 +65,7 @@ export default function Till() {
       change(lineKey, { unitPrice });
     } else {
       // Each quote is its own line: two bridal jobs at different prices must not merge.
-      setLines((ls) => [...ls, { key: crypto.randomUUID(), serviceId: service._id, name: service.name, unitPrice, qty: 1, note: "", priceType: "variable" }]);
+      setLines((ls) => [...ls, { key: uid(), serviceId: service._id, name: service.name, unitPrice, qty: 1, note: "", priceType: "variable" }]);
     }
     setAsking(null);
   }
@@ -72,13 +78,18 @@ export default function Till() {
   }
 
   async function takeOrder() {
+    if (saving) return;
     if (!customer) return toast("Choose or add a customer first");
     if (!lines.length) return toast("Add at least one service");
+    if (discType !== "none" && String(discValue).trim() && !Number.isFinite(discNum)) return toast("The discount is not a number");
+    if (payment === "on_collection" && String(deposit).trim() && !Number.isFinite(toPence(deposit))) return toast("The deposit is not a number");
+    if (!ticketRef.current) ticketRef.current = uid();
     setSaving(true);
-    const res = await fetch("/api/orders", {
+    const res = await api("/api/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      timeoutMs: 25000,
+      body: {
+        clientRef: ticketRef.current,
         customerId: customer._id,
         items: lines.map((l) => ({ serviceId: l.serviceId, qty: l.qty, note: l.note, unitPrice: l.unitPrice / 100 })),
         garmentNotes,
@@ -87,12 +98,14 @@ export default function Till() {
         paymentMethod: payment,
         paid: deposit,
         depositMethod,
-      }),
+      },
     });
-    const data = await res.json();
     setSaving(false);
-    if (!res.ok) return toast(data.error || "Could not save the order");
-    setSaved(data);
+    // On failure the ticket stays exactly as it was, so staff can simply retry.
+    if (!res.ok) return toast(res.error || "Could not save the order");
+    if (res.data.repeated) toast(`Already saved as ${res.data.orderNo} — not taken twice`);
+    setSaved({ order: res.data, customer });
+    ticketRef.current = null;
     reset();
   }
 
@@ -266,7 +279,7 @@ export default function Till() {
           onClose={() => setAsking(null)}
         />
       )}
-      {saved && <PrintChooser order={saved} onClose={() => setSaved(null)} />}
+      {saved && <PrintChooser order={saved.order} customer={saved.customer} onClose={() => setSaved(null)} />}
     </div>
   );
 }

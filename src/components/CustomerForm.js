@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { displayPhone } from "@/lib/phone";
+import { api } from "@/lib/http";
 
 // Modal for adding a new customer or editing one.
 // onSaved(customer, { existing }) — existing=true when the phone matched someone already saved.
@@ -20,17 +21,16 @@ export default function CustomerForm({ initial, onSaved, onClose }) {
 
   async function save(e) {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError("");
-    const res = await fetch(editing ? `/api/customers/${initial._id}` : "/api/customers", {
+    const res = await api(editing ? `/api/customers/${initial._id}` : "/api/customers", {
       method: editing ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(f),
+      body: f,
     });
-    const data = await res.json();
     setSaving(false);
-    if (!res.ok) return setError(data.error || "Could not save");
-    onSaved(data, { existing: Boolean(data.existing) });
+    if (!res.ok) return setError(res.error || "Could not save");
+    onSaved(res.data, { existing: Boolean(res.data.existing) });
   }
 
   return (

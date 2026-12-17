@@ -5,6 +5,7 @@ import CustomerForm from "@/components/CustomerForm";
 import { toast } from "@/components/Toaster";
 import { displayPhone } from "@/lib/phone";
 import { fmtDate } from "@/lib/dates";
+import { api } from "@/lib/http";
 
 export default function Customers() {
   const router = useRouter();
@@ -14,11 +15,13 @@ export default function Customers() {
 
   // Live search: results update as you type
   useEffect(() => {
+    const ctrl = new AbortController();
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/customers?limit=100&q=${encodeURIComponent(q.trim())}`);
-      if (res.ok) setList(await res.json());
+      const res = await api(`/api/customers?limit=100&q=${encodeURIComponent(q.trim())}`, { signal: ctrl.signal });
+      if (res.ok) setList(res.data);
+      else if (!res.aborted) toast(res.error);
     }, 180);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); ctrl.abort(); };
   }, [q]);
 
   return (

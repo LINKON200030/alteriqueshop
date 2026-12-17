@@ -1,16 +1,61 @@
 "use client";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/Toaster";
+import { api } from "@/lib/http";
+import { printerHelp } from "@/lib/printerHelp";
+import { fmtDateTime } from "@/lib/dates";
 
-// Green only when an agent has actually collected something recently — otherwise
-// prints pile up silently and nobody notices until a customer is waiting.
+// Technical alerts emailed to the owner, and a button to prove email works.
+function AlertsCard() {
+  const [a, setA] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api("/api/alerts").then((r) => r.ok && setA(r.data));
+  useEffect(() => { load(); }, []);
+  async function test() {
+    setBusy(true);
+    const r = await api("/api/alerts", { method: "POST", body: { test: true }, timeoutMs: 30000 });
+    setBusy(false);
+    toast(r.ok ? "Test alert sent — check the inbox" : r.error);
+  }
+  if (!a) return null;
+  const active = a.alerts.filter((x) => x.active);
+  return (
+    <div className="card">
+      <div className="between">
+        <span className="lbl">Technical alerts by email</span>
+        <span className={"chip " + (a.mail.configured && a.mail.recipients.length ? "ready" : "late")}>
+          {a.mail.configured && a.mail.recipients.length ? `On · ${a.mail.recipients.join(", ")}` : !a.mail.recipients.length ? "No ALERT_EMAIL set" : "Email (SMTP) not set up"}
+        </span>
+      </div>
+      <div className="small">
+        Printer and agent problems are emailed during shop hours ({a.mail.hours}); database and server faults at any time.
+        One email when it starts, a reminder every 2 hours, and one when it is fixed.
+      </div>
+      {active.length > 0 ? (
+        active.map((x) => <div key={x._id} className="error"><b>{x.subject}</b> · since {fmtDateTime(x.since)}</div>)
+      ) : (
+        <div className="small">No problems right now.</div>
+      )}
+      <div className="row"><button type="button" className="btn outline" onClick={test} disabled={busy}>{busy ? "Sending…" : "Send a test alert"}</button></div>
+    </div>
+  );
+}
+
+// The agent checks in every couple of seconds whether or not there is work, so
+// a minute of silence means it has stopped — prints would pile up unnoticed.
 function PrinterStatus({ p }) {
   if (!p) return <span className="chip">Checking…</span>;
   const seen = p.agentLastSeen ? new Date(p.agentLastSeen).getTime() : 0;
   const mins = seen ? Math.round((Date.now() - seen) / 60000) : null;
   if (!seen) return <span className="chip late">Agent never seen</span>;
-  if (mins > 5) return <span className="chip late">Agent last seen {mins} min ago</span>;
-  return <span className="chip ready">Agent online{p.agentName ? ` · ${p.agentName}` : ""}</span>;
+  if (Date.now() - seen > 60_000) return <span className="chip late">Agent offline · last seen {mins < 1 ? "under a minute" : `${mins} min`} ago</span>;
+  const help = printerHelp(p.printerState);
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      <span className="chip ready">Agent online{p.agentName ? ` · ${p.agentName}` : ""}</span>
+      <span className={"chip " + (help.severity === "ok" ? "ready" : help.severity === "warn" ? "fit" : "late")}>{help.title}{p.printerAddress ? ` · ${p.printerAddress}` : ""}</span>
+    </span>
+  );
 }
 
 export default function SettingsPage() {
@@ -149,6 +194,8 @@ export default function SettingsPage() {
               {printer?.waiting > 0 && <span className="small">{printer.waiting} waiting in the queue</span>}
             </div>
           </div>
+
+          <AlertsCard />
         </section>
 
         {/* Live preview of the slip head, so the owner sees the result before printing */}

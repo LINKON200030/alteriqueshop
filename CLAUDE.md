@@ -19,6 +19,15 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
   for those — bounded to 0…£10,000. The *service's* priceType decides which path runs, never the browser,
   so a tampered request still cannot discount a fixed-price service.
 - Order items keep a snapshot (name, category, unitPrice, priceType) so old receipts never change.
+- **Reliability rules** (several tills, shop wifi, double clicks):
+  - Every API handler is wrapped in `route()` from `src/lib/route.js`; throw `HttpError(status, msg)` for
+    user-facing errors. Errors always come back as JSON `{ error }`, never an HTML 500.
+  - Pages call the server through `api()` from `src/lib/http.js`: it never throws, has a timeout, and
+    returns `{ ok, data, error }`. Use `uid()` from the same file, not `crypto.randomUUID()` (HTTP tills).
+  - Writes that move money use `withTransaction()` from `src/lib/db.js` and **conditional updates**
+    (e.g. take the balance only while `paid < total`), never read-modify-`save()`.
+  - `POST /api/orders` is idempotent on `clientRef` (one per till ticket). Customers are unique per
+    phone via the `phone_unique` index. After deploy or restore run `npm run ensure-indexes`.
 - IDs: customers `C-00001` (one per person, never changes — duplicate phone returns the existing customer),
   orders `A-10001`, garment tags `A-10001-1`, `-2`… one per garment. Numbers come from `nextNumber()` in `src/models/Counter.js`.
 - Auth: shared staff password, stored as a **scrypt hash** in `STAFF_PASSWORD_HASH` (`npm run hash-password`).
@@ -26,6 +35,15 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
   runs on the Edge). `src/middleware.js` guards every page and `/api/*` except `/login` and `/api/login`.
   Login is rate limited per IP in MongoDB (`src/models/LoginAttempt.js`). Security headers live in `next.config.mjs`.
   Password checking is Node-only (`src/lib/password.js`) — never import it from middleware.
+- **Payment stage** (`order.paymentStatus`): `due` | `paid` | `refunded`, via `src/lib/paymentStatus.js`.
+  A deposit leaves the order `due` until the balance is taken. Refunds go through
+  `POST /api/orders/[id]/refund` only (reason + cash/card, atomic, writes a negative `refund` Payment);
+  refunded orders are excluded from sales.
+- **Receipts out**: `POST /api/orders/[id]/send` (email via `src/lib/mailer.js`; WhatsApp/SMS logged).
+- **Faults**: `src/lib/monitor.js` (started by `src/instrumentation.js`, or `/api/cron/monitor`) emails
+  `ALERT_EMAIL` via `src/lib/alerts.js` (de-duplicated in the `Alert` collection). Staff see
+  `/api/status` warnings in `StatusBanner`; plain-English steps live in `src/lib/printerHelp.js`.
+  Keep Node-only imports inside the `NEXT_RUNTIME === "nodejs"` check in instrumentation.
 - **Money taken** is recorded in `src/models/Payment.js`, one row per movement, dated when it was taken.
   Reports count the drawer from Payments, never from `order.paid`. See `OPERATIONS.md`.
 - **Printing** does not use the browser. The server renders ESC/POS in `src/lib/escpos.js`; jobs queue in
@@ -40,7 +58,7 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
 - `src/app/(shop)/prices` — price list admin; `src/app/(shop)/settings` — shop details.
 - `src/models/` — Customer, Service, Order, Counter, Payment, Settings, LoginAttempt.
 - `scripts/` — `seed.mjs` (sample prices), `hash-password.mjs`, `backup.mjs`, `restore.mjs`,
-  `backfill-payments.mjs`. Scripts are `.mjs` because the package is CommonJS; do **not**
+  `backfill-payments.mjs`, `ensure-indexes.mjs` (keep its index list in step with the models). Scripts are `.mjs` because the package is CommonJS; do **not**
   import from `src/` in them (Node would parse those `.js` files as CJS and fail).
 
 ## Agreed scope (Phase 1)
@@ -58,15 +76,21 @@ Retail partners page stays as a static layout until its logic is designed. Websi
 - Security hardening: scrypt password, expiring signed sessions, login lockout, CSP + security headers.
 - Backups: `npm run backup` / `npm run restore` (Extended JSON, type-faithful). Restore tested end to end.
 - Direct thermal printing via a queue + on-site print agent — no Chrome dialog.
+- Printer by IP with live status (paper/cover/off), staff warning bar incl. network drop,
+  email alerts on faults, payment stages Due/Paid/Refunded, refund/cancel with reason,
+  receipts by email/WhatsApp/text.
 
 ## Next steps (in order)
 4. Garment photos: upload to Cloudflare R2 with signed URLs (same pattern as the Surrey Quays project).
-5. Cancel/refund an order (with reason), and edit an order before work starts.
-   `Payment` already supports negative `refund` rows — nothing writes them yet.
+5. Edit an order before work starts (cancel/refund is done).
 6. Report print layout to the owner's sample (he will provide it).
 7. Per-staff logins and roles (owner vs staff) if he wants to see who took each order.
 8. Later: retail partner billing, online booking, website content editor.
 
 ## Testing
+Local: `npm run dev:db` (persistent replica set on port 27027, data in `.localdb/`) then `npm run dev`.
 `npm run build` must pass. Operations, security and backup/restore are documented in `OPERATIONS.md`. For a local DB without Atlas, `mongodb-memory-server` works for quick tests.
 Check money maths with a discount and a pay-on-collection order before shipping changes to orders or reports.
+For changes to orders/payments/customers, also fire the same request several times **concurrently** and
+check that only one order / payment / customer results. Test on a replica set (`MongoMemoryReplSet`) so
+transactions are exercised, and on a standalone too (the app falls back to no transactions there).

@@ -311,3 +311,12 @@ tbody tr.click:hover{background:var(--panel)}
      blank page — on an auto-cut printer that is a wasted cut on every order. */
   .slip:last-child{break-after:auto;page-break-after:auto}
 }
+
+/* Warning bar (src/components/StatusBanner.js). On the till the ticket must keep
+   "Take order" on screen, so the POS takes whatever height the bar leaves. */
+.status-bar{display:flex;flex-direction:column;gap:8px}
+.main:has(.pos) > .status-bar{padding:10px 14px 0;flex:0 0 auto;max-height:45dvh;overflow-y:auto}
+@media (min-width:901px){ .main:has(.pos) > .pos{height:auto;flex:1 1 0} }
+.btn.disabled{opacity:.45;pointer-events:none}
+.kpis.kpis-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:900px){ .kpis.kpis-5{grid-template-columns:repeat(2,minmax(0,1fr))} }

@@ -8,6 +8,8 @@ export async function middleware(req) {
   // The print agent is a machine with no staff session; it presents a bearer
   // token instead, checked inside those routes by src/lib/agentAuth.js.
   if (pathname.startsWith("/api/agent/")) return NextResponse.next();
+  // The scheduler that runs the watchdog presents CRON_SECRET, checked in the route.
+  if (pathname.startsWith("/api/cron/")) return NextResponse.next();
 
   const session = await readSessionToken(req.cookies.get(COOKIE)?.value);
 

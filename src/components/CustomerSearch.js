@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { displayPhone } from "@/lib/phone";
+import { api } from "@/lib/http";
 
 // Search box that suggests customers as you type (name, phone, email or C-number).
 export default function CustomerSearch({ onPick, placeholder = "Search name or phone…", id = "cust-search" }) {
@@ -13,11 +14,14 @@ export default function CustomerSearch({ onPick, placeholder = "Search name or p
   useEffect(() => {
     clearTimeout(timer.current);
     if (q.trim().length < 2) { setList([]); return; }
+    // Each keystroke cancels the previous search, so a slow answer for "sa"
+    // can never overwrite the results for "sarah".
+    const ctrl = new AbortController();
     timer.current = setTimeout(async () => {
-      const res = await fetch("/api/customers?q=" + encodeURIComponent(q.trim()));
-      if (res.ok) { setList(await res.json()); setActive(0); setOpen(true); }
+      const res = await api("/api/customers?q=" + encodeURIComponent(q.trim()), { signal: ctrl.signal });
+      if (res.ok) { setList(res.data); setActive(0); setOpen(true); }
     }, 180);
-    return () => clearTimeout(timer.current);
+    return () => { clearTimeout(timer.current); ctrl.abort(); };
   }, [q]);
 
   function pick(c) {
