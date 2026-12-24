@@ -163,7 +163,8 @@ in `GO-LIVE.md` → *Backups*.
    branch. Push it and merge it into `main` (a pull request on GitHub, or ask Claude
    to do it). Check the repository is **alteriqueshop**, not the website.
 2. vercel.com → sign up with GitHub → upgrade the team to **Pro**.
-3. *Add New → Project* → import **alteriqueshop** → leave the build settings as they are.
+3. *Add New → Project* → import **alteriqueshop** → leave the build settings as they are
+   (Framework *Next.js*; Node.js **24**, chosen by `package.json`).
    (`vercel.json` already picks Dublin, `dub1`, next to the database, and sets up the
    2-minute fault check and hourly backup check.)
 4. Before the first deploy, open **Environment Variables** and add these

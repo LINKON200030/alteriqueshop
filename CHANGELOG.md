@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 — Ready for Vercel Pro
+
+- `package.json` pins Node.js **24.x** (what Vercel builds and runs with) and skips the test
+  database download during install, so Vercel builds stay small and fast.
+- Checked on a fresh copy with no settings at all: installs and builds. Every missing
+  secret makes the app refuse with a clear message instead of running unsafely.
+- New `SETUP.md`: the whole set-up step by step, with a one-page sheet for staff.
+
 ## 2026-12-24 — New order from a customer's page; customer number on every slip
 
 - **New order** on a customer's page opens the till with that customer already chosen.
