@@ -124,6 +124,26 @@ test("every receipt and every tag shows the customer's own number, in bold", () 
   }
 });
 
+test("the printer cuts after every slip: receipts, shop copy, each tag, report and test page", () => {
+  const report = { period: "daily", start: new Date("2026-12-24T00:00:00Z"), end: new Date("2026-12-25T00:00:00Z"),
+    summary: { orders: 1, gross: 100, discounts: 0, sales: 100, vat: 17, taken: 100 }, byCategory: [], byPayment: [], byPaymentKind: [], owed: 0, collected: 0 };
+  const jobs = {
+    "customer receipt": [renderSlip({ order, customer, shop, copy: "customer" }), 1],
+    "shop copy": [renderSlip({ order, customer, shop, copy: "shop" }), 1],
+    "both receipts": [renderJob({ order, customer, shop, copies: ["customer", "shop"] }), 2],
+    "garment tags": [renderJob({ order, customer, shop, copies: ["tags"] }), 9],
+    "daily report": [renderDailyReport({ report, shop }), 1],
+    "test page": [renderTestPage(shop), 1],
+  };
+  for (const [name, [bytes, n]] of Object.entries(jobs)) {
+    const { slips } = parse(bytes);
+    assert.equal(slips.length, n, `${name}: ${n} slip(s)`);
+    assert.ok(slips.every((s) => !s.uncut), `${name}: every slip ends with a cut`);
+    const buf = Buffer.from(bytes);
+    assert.deepEqual([...buf.subarray(-4)], [0x1d, 0x56, 66, 0], `${name}: the job ends with GS V 66 (feed to the cutter, cut)`);
+  }
+});
+
 test("no barcodes or QR codes anywhere", () => {
   const all = Buffer.concat([
     renderJob({ order, customer, shop, copies: ["customer", "shop", "tags"] }),
