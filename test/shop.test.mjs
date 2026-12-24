@@ -131,7 +131,7 @@ test("signed-out people cannot open any page or any customer data", async () => 
   const apis = [
     ["GET", "/api/customers"], ["GET", `/api/customers/${c._id}`], ["GET", "/api/customers?q=Private"], ["GET", "/api/orders"], ["GET", "/api/orders/A-10001"],
     ["GET", "/api/reports?period=daily"], ["GET", "/api/reports/pdf?period=weekly"], ["GET", "/api/settings"], ["GET", "/api/status"], ["GET", "/api/print-jobs"],
-    ["GET", "/api/services"], ["GET", "/api/alerts"], ["PUT", `/api/customers/${c._id}/measurements`], ["POST", "/api/orders"], ["POST", "/api/print-jobs"], ["POST", "/api/customers"], ["GET", "/api/website/quotes"],
+    ["GET", "/api/services"], ["GET", "/api/alerts"], ["PUT", `/api/customers/${c._id}/measurements`], ["POST", "/api/orders"], ["POST", "/api/print-jobs"], ["POST", "/api/customers"], ["GET", "/api/website/quotes"], ["GET", "/api/website/customers"], ["POST", "/api/website/mail/test"], ["POST", "/api/website/customers/merge-duplicates"],
   ];
   for (const [m, p] of apis) {
     const r = await anon.call(m, p, m === "GET" ? undefined : {});
@@ -146,6 +146,10 @@ test("signed-out people cannot open any page or any customer data", async () => 
   assert.equal((await anon.get("/api/agent/next")).status, 401);
   assert.equal((await anon.call("GET", "/api/agent/next", undefined, { headers: { Authorization: "Bearer wrong" } })).status, 401);
   assert.equal((await anon.get("/api/cron/monitor")).status, 401);
+  // Only the listed website calls are passed on, even when signed in.
+  for (const [m, p] of [["GET", "/api/website/login"], ["POST", "/api/website/login"], ["GET", "/api/website/customers/merge-duplicates"], ["DELETE", "/api/website/customers"], ["PUT", "/api/website/customers/not-an-id"], ["GET", "/api/website/mail/test"]]) {
+    assert.equal((await till.call(m, p, m === "GET" || m === "DELETE" ? undefined : {})).status, 404, `${m} ${p} must not reach the website`);
+  }
   // Signed in, the same customer is visible.
   assert.equal((await till.get(`/api/customers/${c._id}`)).status, 200);
 });

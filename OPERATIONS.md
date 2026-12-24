@@ -435,13 +435,16 @@ instead, so history stays readable. Only a never-sold service is truly removed.
 
 ## 6b. The public website
 
-The **Website** page manages the public site, which is a separate project
-(AlteriqueUk) with its own server and database. This system only talks to its API.
+The **Website** page manages alterique.co.uk **completely**, so the owner never
+needs the website's own admin page (alterique.co.uk/admin). The site is a separate
+project (AlteriqueUk) with its own server and database; this system only talks to its
+API, server to server.
 
 | Tab | What it does |
 |---|---|
-| Quote requests | Requests from the website form, with photos. Set the status, call / WhatsApp / email, or save the sender as a customer |
+| Quote requests | Requests from the website form, with photos. Set the status, call / WhatsApp / email, or save the sender as a customer. At the top: whether the website's quote emails are reaching the owner, with **Send a test email** |
 | Messages | Messages from the contact page |
+| Customers | The website's own customer list (its CRM): everyone who sent a quote request, plus any added by hand. Search, add, edit, remove, **Merge duplicates** (same phone or email), and **Save as shop customer** to copy one into the till's customers |
 | Blog | Write, edit, hide or delete posts, with a picture |
 | Text & pictures | Contact details, opening hours, home page, service pages, gallery, reviews |
 

@@ -4,16 +4,21 @@ import QuotesTab from "@/components/website/QuotesTab";
 import MessagesTab from "@/components/website/MessagesTab";
 import BlogTab from "@/components/website/BlogTab";
 import PagesTab from "@/components/website/PagesTab";
+import CustomersTab from "@/components/website/CustomersTab";
 import { toast } from "@/components/Toaster";
 
 const TABS = [
   ["quotes", "Quote requests", QuotesTab],
   ["messages", "Messages", MessagesTab],
+  ["customers", "Customers", CustomersTab],
   ["blog", "Blog", BlogTab],
   ["pages", "Text & pictures", PagesTab],
 ];
 
-// The public website, managed from the shop: quotes, messages, blog, page content.
+// alterique.co.uk, managed entirely from here — the owner never needs the
+// website's own admin page: quote requests (and whether their emails arrive),
+// contact messages, the website's customer list, the blog, and every piece of
+// text and every picture on the site.
 export default function WebsitePage() {
   const [tab, setTab] = useState("quotes");
   const [dirty, setDirty] = useState(false);
@@ -26,7 +31,7 @@ export default function WebsitePage() {
   return (
     <>
       <header className="head">
-        <div><div className="eyebrow">alterique website</div><h1>Website</h1></div>
+        <div><div className="eyebrow">alterique.co.uk</div><h1>Website</h1></div>
         <div className="row">
           {TABS.map(([k, label]) => <button key={k} type="button" className="pill" aria-pressed={tab === k} onClick={() => open(k)}>{label}</button>)}
         </div>

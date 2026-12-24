@@ -8,11 +8,11 @@ export const maxDuration = 70; // the website server may be waking up
 // Only these calls are passed on to the website; anything else is a 404 here.
 const ID = "[a-f0-9]{24}";
 const ALLOWED = {
-  GET: /^(quotes|messages|journal|content)$/,
-  POST: /^journal$/,
-  PUT: new RegExp(`^(journal/${ID}|content/[a-z-]{1,60})$`),
+  GET: /^(quotes|messages|journal|content|customers|mail)$/,
+  POST: /^(journal|customers|customers\/merge-duplicates|mail\/test)$/,
+  PUT: new RegExp(`^((journal|customers)/${ID}|content/[a-z-]{1,60})$`),
   PATCH: new RegExp(`^quotes/${ID}$`),
-  DELETE: new RegExp(`^((quotes|messages|journal)/${ID}|content/[a-z-]{1,60})$`),
+  DELETE: new RegExp(`^((quotes|messages|journal|customers)/${ID}|content/[a-z-]{1,60})$`),
 };
 
 const handler = route(async (req, { params }) => {

@@ -77,7 +77,8 @@ Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a d
   Daily prints on the roll printer (`PrintJob` kind `report`, `renderDailyReport()` in `escpos.js`, preview at
   `/print/report/[date]`). Weekly and monthly are A4 PDFs from `/api/reports/pdf` (`src/lib/reportPdf.js`, pdfkit,
   fonts in `src/assets/fonts`).
-- **Website** (`/website`): manages the public site (separate AlteriqueUk repo, own MongoDB) through its API,
+- **Website** (`/website`): manages ALL of alterique.co.uk (quotes + email check, messages, website customers/CRM,
+  blog, text & pictures), so the website's own /admin is never needed. Separate AlteriqueUk repo, own MongoDB, through its API,
   server to server: `src/lib/website.js` + the allow-list in `src/app/api/website/[...path]`. Never share the two
   databases (both have a `customers` collection). Editable fields are defined in that repo's
   `server/utils/siteContent.js`; `src/components/website/Fields.js` draws whatever it describes.

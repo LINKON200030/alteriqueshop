@@ -6,6 +6,7 @@ import { toast } from "@/components/Toaster";
 import { fmtDateTime } from "@/lib/dates";
 import { displayPhone, normalisePhone, whatsappLink } from "@/lib/phone";
 import { siteApi, useSiteList, Loading, ConfirmButton } from "./shared";
+import MailCheck from "./MailCheck";
 
 const STATUS = { new: ["New", "late"], quoted: ["Quoted", "fit"], accepted: ["Accepted", "ready"], closed: ["Closed", "done"] };
 const FILTERS = [["open", "Open"], ...Object.entries(STATUS).map(([k, [label]]) => [k, label]), ["all", "All"]];
@@ -52,6 +53,7 @@ export default function QuotesTab() {
   const shown = data.filter((q) => match(q, filter));
   return (
     <>
+      <MailCheck />
       <div className="row">
         {FILTERS.map(([k, label]) => (
           <button key={k} type="button" className="pill" aria-pressed={filter === k} onClick={() => setFilter(k)}>{label} · {data.filter((q) => match(q, k)).length}</button>

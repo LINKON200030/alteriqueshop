@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-24 — alterique.co.uk managed entirely from the Website page
+
+- **Customers tab:** the website's own customer list (everyone who sent a quote request, plus any
+  added by hand). Search, add, edit, remove, merge duplicates, and copy one into the shop's
+  customers. The website still refuses a second record with the same phone or email.
+- **Email check** above the quote requests: whether the website's quote emails reach the owner,
+  and **Send a test email**.
+- With these, everything the website's own admin page did is here, next to the blog and every
+  piece of text and every picture on the site: one place to run alterique.co.uk.
+- Checked against the real AlteriqueUk server (on a throwaway local database); no change was
+  needed on the website side.
+
 ## 2026-12-24 — Customer measurements
 
 - **Each customer keeps their measurements on their profile** (neck, chest/bust, under bust,
