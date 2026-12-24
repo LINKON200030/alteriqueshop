@@ -72,10 +72,93 @@ function SendDialog({ order, onClose }) {
   );
 }
 
+const COLUMNS = [
+  ["received", "Received", "Booked in, not started"],
+  ["in_progress", "In progress", "In the workroom"],
+  ["ready", "Ready to collect", "Tell the customer"],
+  ["collected", "Collected", "Latest handed back"],
+];
+const COLLECTED_SHOWN = 30;
+const short = (o) => o.items.map((i) => (i.qty > 1 ? `${i.qty}× ${i.name}` : i.name)).join(", ");
+// Soonest due first; orders with no date after those with one; then oldest first.
+const byDue = (a, b) => (a.readyBy ? new Date(a.readyBy) : Infinity) - (b.readyBy ? new Date(b.readyBy) : Infinity) || new Date(a.createdAt) - new Date(b.createdAt);
+
+// One small box per order on the job board.
+function JobCard({ o, late, busy, onNext, onMore, waLink }) {
+  const pay = paymentStatusOf(o);
+  const showPay = !(o.status === "cancelled" && pay !== "refunded");
+  return (
+    <article className={"job" + (late ? " late" : "")} aria-label={`${o.orderNo} ${o.customerName}`}>
+      <div className="job-top">
+        <b className="job-no">{o.orderNo}</b>
+        <span className="job-tags">
+          {late ? <span className="chip late">Overdue</span> : o.readyBy && o.status !== "collected" ? <span className="small">Due {fmtDate(o.readyBy, { day: "numeric", month: "short" })}</span> : null}
+          {showPay && <span className={"chip " + PAY_CHIP[pay]}>{pay === "due" ? `Owes ${gbp(o.total - (o.paid || 0))}` : PAYMENT_LABEL[pay]}</span>}
+        </span>
+      </div>
+      <div className="job-name">{o.customerName}</div>
+      <div className="job-work" title={short(o)}>{gbp(o.total)} · {short(o)}</div>
+      <div className="job-actions">
+        {NEXT[o.status] && (
+          <button type="button" className={"btn sm job-next" + (o.status === "ready" ? " dark" : "")} disabled={busy} onClick={() => onNext(o)}>
+            {busy ? "Saving…" : NEXT[o.status][1]}
+          </button>
+        )}
+        {waLink && <a className="btn sm" href={waLink}>WhatsApp</a>}
+        <button type="button" className="btn sm job-more" aria-label={`More for ${o.orderNo}`} onClick={() => onMore(o)}>More</button>
+      </div>
+    </article>
+  );
+}
+
+// Everything else about one order, opened from the card's "More".
+function JobDialog({ o, late, onClose, onPrint, onSend, onRefund, onNext, waLink }) {
+  const [cls, label] = late ? ["late", "Overdue"] : CHIP[o.status];
+  return (
+    <div className="modal-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="job-title">
+        <div className="between">
+          <h2 id="job-title" className="title">{o.orderNo}</h2>
+          <span className={"chip " + cls}>{label}</span>
+        </div>
+        <div>
+          <Link className="rowlink" href={`/customers/${o.customer}`} style={{ fontWeight: 600 }}>{o.customerName}</Link>
+          <div className="small">{o.customerNo} · {displayPhone(o.customerPhone) || "no phone"}</div>
+        </div>
+        <table style={{ fontSize: 14 }}>
+          <tbody>
+            {o.items.map((i, n) => (
+              <tr key={n}><td style={{ padding: "6px 0" }}>{i.qty}× {i.name}{i.note ? <div className="sub">{i.note}</div> : null}</td><td className="num" style={{ padding: "6px 0" }}>{gbp(i.unitPrice * i.qty)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {o.garmentNotes && <div className="note">{o.garmentNotes}</div>}
+        <div className="small">
+          Total {gbp(o.total)} · {paymentSummary(o, gbp)}{o.readyBy ? ` · ready by ${fmtDate(o.readyBy, { weekday: "short", day: "numeric", month: "short" })}` : ""}
+          {o.refundReason ? ` · ${o.refundReason}` : ""}
+        </div>
+        <div className="row">
+          {NEXT[o.status] && <button type="button" className="btn dark" onClick={() => { onClose(); onNext(o); }}>{NEXT[o.status][1]}</button>}
+          {waLink && <a className="btn" href={waLink}>WhatsApp: ready</a>}
+          <button type="button" className="btn" onClick={() => { onClose(); onPrint(o); }}>Print receipt</button>
+          <button type="button" className="btn" onClick={() => { onClose(); onSend(o); }}>Send receipt</button>
+          {o.status !== "cancelled" && paymentStatusOf(o) !== "refunded" && (
+            <button type="button" className="btn" onClick={() => { onClose(); onRefund(o); }}>{o.paid > 0 ? "Refund" : "Cancel order"}</button>
+          )}
+        </div>
+        <div className="row" style={{ justifyContent: "flex-end" }}><button type="button" className="btn" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  );
+}
+
 const PAGE = 100;
 const REFRESH_MS = 30_000;
 
 export default function Orders() {
+  const [view, setView] = useState("board"); // board | list
+  const [board, setBoard] = useState(null); // { open: [...], collected: [...], counts }
+  const [more, setMore] = useState(null); // order opened from a card
   const [filter, setFilter] = useState("open");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -90,11 +173,32 @@ export default function Orders() {
   // `quiet` is the background refresh: it must not spam toasts while offline.
   const load = useCallback(async (quiet = false) => {
     const mine = ++seq.current;
-    const res = await api(`/api/orders?status=${filter}&q=${encodeURIComponent(q)}&limit=${limit}`);
+    const qs = `q=${encodeURIComponent(q)}`;
+    if (view === "board") {
+      // Every open job, plus the latest collected ones.
+      const [open, done] = await Promise.all([
+        api(`/api/orders?status=open&${qs}&limit=500`),
+        api(`/api/orders?status=collected&${qs}&limit=${COLLECTED_SHOWN}`),
+      ]);
+      if (mine !== seq.current) return;
+      if (open.ok && done.ok) setBoard({ open: open.data.orders, openTotal: open.data.total, collected: done.data.orders, collectedTotal: done.data.total, counts: open.data.counts });
+      else if (!quiet) toast(open.error || done.error);
+      return;
+    }
+    const res = await api(`/api/orders?status=${filter}&${qs}&limit=${limit}`);
     if (mine !== seq.current) return; // a newer search already answered
     if (res.ok) setData(res.data);
     else if (!quiet) toast(res.error);
-  }, [filter, q, limit]);
+  }, [view, filter, q, limit]);
+
+  useEffect(() => {
+    const saved = typeof localStorage !== "undefined" && localStorage.getItem("orders-view");
+    if (saved === "list") setView("list");
+  }, []);
+  function chooseView(v) {
+    setView(v);
+    try { localStorage.setItem("orders-view", v); } catch {}
+  }
 
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
@@ -133,7 +237,8 @@ export default function Orders() {
 
   const readyText = (o) => `Hi ${o.customerName.split(" ")[0]}, your order ${o.orderNo} at Alterique is ready to collect. Please bring your receipt. Thank you!`;
   const late = (o) => o.readyBy && new Date(o.readyBy) < new Date() && ["received", "in_progress"].includes(o.status);
-  const c = data.counts;
+  const c = (view === "board" ? board?.counts : data.counts) || {};
+  const waFor = (o) => (o.status === "ready" && o.customerPhone ? whatsappLink(o.customerPhone, readyText(o)) : null);
 
   return (
     <>
@@ -142,10 +247,49 @@ export default function Orders() {
         <div className="row">
           <label htmlFor="q" className="sr-only">Search orders</label>
           <input id="q" className="input" type="search" placeholder="Search ticket, name or phone…" style={{ width: 280 }} value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
+          <div className="seg" aria-label="How to show orders">
+            <button type="button" aria-pressed={view === "board"} onClick={() => chooseView("board")}>Job board</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => chooseView("list")}>List</button>
+          </div>
           <Link href="/" className="btn dark">+ New order</Link>
         </div>
       </header>
 
+      {view === "board" && (
+        <>
+          <div className="row board-sum" aria-label="Today">
+            <span className="chip">Received today · {c.receivedToday ?? "–"}</span>
+            <span className={"chip " + (c.overdue ? "late" : "")}>Overdue · {c.overdue ?? "–"}</span>
+            <span className={"chip " + (c.due ? "fit" : "")}>Payment due · {c.due ?? "–"}</span>
+            <span className="small">Soonest due at the top of each column. Tap the button on a card to move it on.</span>
+          </div>
+          {!board ? <div className="small">Loading…</div> : (
+            <div className="board">
+              {COLUMNS.map(([status, title, hint]) => {
+                const jobs = status === "collected" ? board.collected : board.open.filter((o) => o.status === status).sort(byDue);
+                const total = status === "collected" ? board.collectedTotal : jobs.length;
+                return (
+                  <section key={status} className={"board-col col-" + status} aria-labelledby={`col-${status}`}>
+                    <header className="board-head">
+                      <h2 id={`col-${status}`}>{title} <span className="board-count">{total}</span></h2>
+                      <div className="small">{status === "collected" && total > jobs.length ? `Latest ${jobs.length} · use List for older` : hint}</div>
+                    </header>
+                    <div className="board-cards">
+                      {!jobs.length && <div className="board-empty">Nothing here</div>}
+                      {jobs.map((o) => (
+                        <JobCard key={o._id} o={o} late={late(o)} busy={busy === o._id} onNext={advance} onMore={setMore} waLink={waFor(o)} />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+          {board && board.openTotal > board.open.length && <div className="small">Showing the first {board.open.length} of {board.openTotal} open orders. Search to find the rest.</div>}
+        </>
+      )}
+
+      {view === "list" && (<>
       <div className="kpis kpis-5">
         <div className="kpi"><div className="k">Received today</div><div className="v">{c.receivedToday ?? "–"}</div></div>
         <div className="kpi"><div className="k">In the workroom</div><div className="v">{c.inProgress ?? "–"}</div></div>
@@ -212,6 +356,20 @@ export default function Orders() {
             {limit >= 500 ? "Search to narrow the list" : "Show more"}
           </button>
         </div>
+      )}
+      </>)}
+
+      {more && (
+        <JobDialog
+          o={more}
+          late={late(more)}
+          waLink={waFor(more)}
+          onClose={() => setMore(null)}
+          onPrint={setPrinting}
+          onSend={setSending}
+          onRefund={setRefunding}
+          onNext={advance}
+        />
       )}
 
       {refunding && <RefundDialog order={refunding} onClose={() => setRefunding(null)} onDone={() => { setRefunding(null); load(); }} />}

@@ -188,11 +188,47 @@ test("till: empty, with a customer and basket, and after Take order", async () =
   await shot("07-till-tags-sent");
 });
 
-test("orders list, reprint on the laser printer: A5 and A4", async () => {
+const card = (no) => `article.job:has(.job-no:text-is("${no}"))`;
+async function more(no) {
+  await page.click(`${card(no)} button:has-text("More")`);
+  await page.waitForSelector("#job-title");
+}
+
+test("orders job board: a column per stage, cards move along, and the list is one tap away", async () => {
   await go("/orders");
-  await shot("08-orders");
-  // Reprint a receipt from the order list.
-  await page.click(`tr:has-text("${data.o1.orderNo}") button:has-text("Print")`);
+  await page.waitForSelector(".board");
+  await shot("08-orders-board");
+  const columns = await page.$$eval(".board-col h2", (hs) => hs.map((h) => h.textContent.replace(/\d+$/, "").trim()));
+  assert.deepEqual(columns, ["Received", "In progress", "Ready to collect", "Collected"]);
+  // o2 was paid in cash and is still Received; the refunded curtains (o3) are cancelled and not on the board.
+  assert.equal(await page.locator(`.col-received ${card(data.o2.orderNo)}`).count(), 1);
+  assert.equal(await page.locator(card(data.o3.orderNo)).count(), 0);
+  // Every card fits its column: nothing spills sideways.
+  const spill = await page.$$eval("article.job", (cards) => cards.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
+  assert.equal(spill, 0);
+  await more(data.o2.orderNo);
+  await shot("08b-orders-card-more");
+  await page.click(".modal button:has-text('Close')");
+  // Search narrows the board.
+  await page.fill("#q", "Patel");
+  await page.waitForFunction(() => [...document.querySelectorAll("article.job .job-name")].every((n) => n.textContent.includes("Patel")));
+  await page.fill("#q", "");
+  // The list is still there for filters such as Refunded and Cancelled.
+  await page.click(".seg button:has-text('List')");
+  await page.waitForSelector("table");
+  await page.click("button.pill:has-text('Refunded')");
+  await page.waitForSelector(`tr:has-text("${data.o3.orderNo}")`);
+  await shot("08c-orders-list");
+  await page.click(".seg button:has-text('Job board')");
+  await page.waitForSelector(".board");
+});
+
+test("orders, reprint on the laser printer: A5 and A4", async () => {
+  await go("/orders");
+  await page.waitForSelector(".board");
+  // Reprint a receipt from a card.
+  await more(data.o1.orderNo);
+  await page.click(".modal button:has-text('Print receipt')");
   await page.waitForSelector(".paper-choice");
   await shot("09-orders-reprint-choose-paper");
   await page.click(".paper-btn:has-text('Print A5')");
@@ -200,7 +236,8 @@ test("orders list, reprint on the laser printer: A5 and A4", async () => {
   assert.equal(a5.w, 148, `A5 width ${a5.w}mm`);
   assert.equal(a5.h, 210);
   await go("/orders");
-  await page.click(`tr:has-text("${data.o2.orderNo}") button:has-text("Print")`);
+  await more(data.o2.orderNo);
+  await page.click(".modal button:has-text('Print receipt')");
   await page.click(".paper-btn:has-text('Print A4')");
   const a4 = await savePdf("receipt-A4");
   assert.equal(a4.w, 210);
@@ -214,17 +251,21 @@ test("dialogs: new customer, refund, collect with a balance due, edit customer, 
   await page.waitForSelector(".modal");
   await shot("23-dialog-new-customer");
   await go("/orders");
-  await page.click(`tr:has-text("${data.o2.orderNo}") button:has-text("Refund")`);
-  await page.waitForSelector(".modal");
+  await more(data.o2.orderNo);
+  await page.click(".modal button:has-text('Refund')");
+  await page.waitForSelector("#rf-reason");
   await shot("24-dialog-refund");
-  // The deposit order: move it to Ready, then Collected asks how the balance was paid.
+  // The deposit order moves across the board: Received → In progress → Ready,
+  // then Collected asks how the balance was paid.
   await go("/orders");
-  const row = `tr:has-text("${data.o1.orderNo}")`;
-  await page.click(`${row} button:has-text("Start work")`);
-  await page.waitForSelector(`${row} button:has-text("Mark ready")`);
-  await page.click(`${row} button:has-text("Mark ready")`);
-  await page.waitForSelector(`${row} button:has-text("Collected")`);
-  await page.click(`${row} button:has-text("Collected")`);
+  const row = card(data.o1.orderNo);
+  await page.click(`.col-received ${row} button:has-text("Start work")`);
+  await page.waitForSelector(`.col-in_progress ${row} button:has-text("Mark ready")`);
+  await page.click(`.col-in_progress ${row} button:has-text("Mark ready")`);
+  await page.waitForSelector(`.col-ready ${row} button:has-text("Collected")`);
+  await page.waitForSelector(`.col-ready ${row} a:has-text("WhatsApp")`);
+  await shot("08d-orders-board-ready");
+  await page.click(`.col-ready ${row} button:has-text("Collected")`);
   await page.waitForSelector(".modal");
   await shot("25-dialog-collect-balance");
   await go(`/customers/${data.people[0]._id}`);

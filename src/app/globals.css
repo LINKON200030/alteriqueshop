@@ -117,6 +117,31 @@ label.lbl{font-size:12px;font-weight:600;color:var(--ink-2)}
 .chip.done{background:#e9e9e6;color:var(--ink-2)}
 
 /* Tables */
+/* Orders job board: one column per stage, a small box per order */
+.board-sum{gap:8px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+.board-col{background:var(--linen);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:10px;min-width:0;border-top:4px solid var(--field)}
+.board-col.col-in_progress{border-top-color:#8fa596}
+.board-col.col-ready{border-top-color:var(--green)}
+.board-col.col-collected{border-top-color:#b9b6ad}
+.board-head{padding:4px 4px 0}
+.board-head h2{font-size:16px;display:flex;align-items:center;gap:8px}
+.board-count{background:var(--white);border-radius:99px;padding:2px 10px;font-size:13px}
+.board-cards{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 250px);overflow-y:auto;padding:2px}
+.board-empty{padding:18px 8px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--field);border-radius:8px}
+.job{background:var(--white);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:1px;font-size:13px}
+.job.late{border-color:var(--red);box-shadow:inset 3px 0 0 var(--red)}
+.job-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px}
+.job-no{font-size:14px}
+.job-tags{display:flex;align-items:center;gap:6px;min-width:0}
+.job-tags .chip{padding:2px 8px;font-size:11px;white-space:nowrap}
+.job-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job-work{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job-actions{display:flex;gap:6px;margin-top:5px}
+.job-actions .btn{padding:0 10px}
+.job-actions .job-next{flex:1 1 auto}
+.job-actions .job-more{margin-left:auto}
+.col-collected .job{opacity:.85}
 .table-wrap{overflow-x:auto;background:var(--white);border:1px solid var(--line);border-radius:10px}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:middle}

@@ -85,7 +85,7 @@ Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a d
   Never return the website's 401 to the browser: `api()` treats 401 as a till sign-out.
 
 ## Layout
-- `src/app/(shop)/` — pages with the sidebar: till (`page.js`), `orders`, `customers`, `customers/[id]`, `reports`, `partners`.
+- `src/app/(shop)/` — pages with the sidebar: till (`page.js`), `orders` (job board by status; List view for filters), `customers`, `customers/[id]`, `reports`, `partners`.
 - `src/app/print/[id]` — receipt preview on A5/A4: `?paper=a5|a4&copy=customer|shop`.
 - `agent/windows/` — the till PC installer (`install-till.bat` / `uninstall-till.bat` at the root call these).
 - `src/app/api/` — `customers`, `customers/[id]`, `services`, `orders`, `orders/[id]`, `reports`, `login`, `logout`.

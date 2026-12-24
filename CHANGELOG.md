@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24 — Orders as a job board
+
+- **Orders opens as a job board:** four columns — Received, In progress, Ready to collect,
+  Collected (latest 30) — with a small box per order: ticket, customer, work and price, payment
+  (Paid / Owes £x), due date or **Overdue** in red, soonest due at the top.
+- Each box has its next step as one big button (Start work → Mark ready → Collected, which still
+  asks cash or card when a balance is owed), **WhatsApp** on ready jobs, and **More** for the full
+  order, print, send receipt and refund/cancel. Search narrows the board.
+- **List** (one tap, remembered on that till) keeps the old table and its filters, e.g. Refunded,
+  Cancelled, Payment due.
+
 ## 2026-12-24 — alterique.co.uk managed entirely from the Website page
 
 - **Customers tab:** the website's own customer list (everyone who sent a quote request, plus any
