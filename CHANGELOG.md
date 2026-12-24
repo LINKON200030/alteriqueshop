@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24 — Customer measurements
+
+- **Each customer keeps their measurements on their profile** (neck, chest/bust, under bust,
+  shoulder, sleeve, upper arm, back and jacket length, waist, hips, inside and outside leg,
+  thigh, trouser hem width, dress and skirt length), in inches or cm, plus fitting notes.
+  Add or update them on the customer page (**Measurements**), or from the till with the
+  **Measurements** button once a customer is chosen; the till shows a one-line summary.
+- Every save keeps the previous set (last 10, with dates) under *Earlier measurements*, so
+  earlier fittings are never lost. Two tills saving at once lose nothing (one atomic update).
+
 ## 2026-12-24 — Go-live changes (paper, reports, hosting, backups, email)
 
 - **Roll paper: 76mm wet-strength only, never plain paper.** Receipts and garment tags share one

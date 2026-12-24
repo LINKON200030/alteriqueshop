@@ -41,6 +41,9 @@ Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a d
   A deposit leaves the order `due` until the balance is taken. Refunds go through
   `POST /api/orders/[id]/refund` only (reason + cash/card, atomic, writes a negative `refund` Payment);
   refunded orders are excluded from sales.
+- **Measurements**: `customer.measurements` ({unit, values, notes, updatedAt}) + `measurementsHistory`
+  (last 10). Fields and checks in `src/lib/measurements.js`; saved only via `PUT /api/customers/[id]/measurements`
+  (one pipeline update); UI in `src/components/Measurements.js` (customer page + till).
 - **Receipts out**: `POST /api/orders/[id]/send` (email via `src/lib/mailer.js`; WhatsApp/SMS logged).
 - **Hosting**: Vercel `dub1` (Dublin) beside Atlas **Flex** in eu-west-1; Atlas open to `0.0.0.0/0`
   (no Vercel Static IPs) with a long random password and a user limited to `alterique`. Email: Brevo SMTP 587.

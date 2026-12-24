@@ -11,6 +11,7 @@ import { api } from "@/lib/http";
 import { paymentStatusOf, paymentSummary, PAYMENT_LABEL } from "@/lib/paymentStatus";
 import SendReceipt from "@/components/SendReceipt";
 import ReceiptPrint from "@/components/ReceiptPrint";
+import MeasurementsDialog, { MeasurementsView } from "@/components/Measurements";
 
 const PAY_CHIP = { due: "fit", paid: "ready", refunded: "late" };
 
@@ -23,6 +24,7 @@ export default function CustomerDetail() {
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(null);
   const [printing, setPrinting] = useState(null);
+  const [measuring, setMeasuring] = useState(false);
 
   const load = useCallback(async () => {
     const res = await api(`/api/customers/${id}`);
@@ -44,6 +46,7 @@ export default function CustomerDetail() {
         <div className="row">
           {c.phone && <a className="btn" href={whatsappLink(c.phone, `Hi ${c.name.split(" ")[0]}, `)}>WhatsApp</a>}
           <button type="button" className="btn" onClick={() => setEditing(true)}>Edit details</button>
+          <button type="button" className="btn" onClick={() => setMeasuring(true)}>Measurements</button>
           <Link className="btn dark" href="/">New order</Link>
         </div>
       </header>
@@ -96,6 +99,13 @@ export default function CustomerDetail() {
           </div>
           <div style={{ fontSize: 13 }}><div className="sub">Home address</div><b>{c.address || "—"}</b></div>
           <div className="note"><strong>Comments &amp; instructions</strong><br />{c.notes || "None yet."}</div>
+          <section aria-labelledby="meas-h" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="between">
+              <h2 id="meas-h" style={{ fontSize: 16 }}>Measurements</h2>
+              <button type="button" className="btn sm" onClick={() => setMeasuring(true)}>{c.measurements ? "Update" : "Add"}</button>
+            </div>
+            <MeasurementsView m={c.measurements} />
+          </section>
           <div className="small">Customer since {fmtDate(c.createdAt, { month: "short", year: "numeric" })}</div>
         </aside>
       </div>
@@ -108,6 +118,13 @@ export default function CustomerDetail() {
             <div className="row" style={{ justifyContent: "flex-end" }}><button type="button" className="btn dark" onClick={() => { setSending(null); load(); }}>Done</button></div>
           </div>
         </div>
+      )}
+      {measuring && (
+        <MeasurementsDialog
+          customer={c}
+          onClose={() => setMeasuring(false)}
+          onSaved={() => { setMeasuring(false); toast("Measurements saved"); load(); }}
+        />
       )}
       {printing && <ReceiptPrint order={printing} onClose={() => setPrinting(null)} />}
       {editing && (

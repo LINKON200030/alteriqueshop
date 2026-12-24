@@ -4,6 +4,8 @@ import CustomerSearch from "@/components/CustomerSearch";
 import CustomerForm from "@/components/CustomerForm";
 import PrintChooser from "@/components/PrintChooser";
 import PriceModal from "@/components/PriceModal";
+import MeasurementsDialog from "@/components/Measurements";
+import { measurementSummary } from "@/lib/measurements";
 import { toast } from "@/components/Toaster";
 import { api, uid } from "@/lib/http";
 import { gbp, calcTotals, toPence } from "@/lib/money";
@@ -17,6 +19,7 @@ export default function Till() {
   const [cat, setCat] = useState(CATEGORIES[0]);
   const [customer, setCustomer] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
   const [lines, setLines] = useState([]); // { key, serviceId, name, unitPrice, qty, note }
   const [garmentNotes, setGarmentNotes] = useState("");
   const [readyBy, setReadyBy] = useState("");
@@ -127,7 +130,13 @@ export default function Till() {
               <div className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {[displayPhone(customer.phone), customer.email, customer.notes && `Note: ${customer.notes}`].filter(Boolean).join(" · ")}
               </div>
+              {measurementSummary(customer.measurements) && (
+                <div className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {measurementSummary(customer.measurements)}
+                </div>
+              )}
             </div>
+            <button type="button" className="btn sm" onClick={() => setMeasuring(true)}>Measurements</button>
             <button type="button" className="btn sm" onClick={() => setCustomer(null)}>Change</button>
           </div>
         ) : (
@@ -277,6 +286,13 @@ export default function Till() {
           initial={asking.initial}
           onSave={savePrice}
           onClose={() => setAsking(null)}
+        />
+      )}
+      {measuring && customer && (
+        <MeasurementsDialog
+          customer={customer}
+          onClose={() => setMeasuring(false)}
+          onSaved={(c) => { setMeasuring(false); setCustomer(c); toast("Measurements saved"); }}
         />
       )}
       {saved && <PrintChooser order={saved.order} customer={saved.customer} onClose={() => setSaved(null)} />}

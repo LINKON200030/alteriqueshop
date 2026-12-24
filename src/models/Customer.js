@@ -10,6 +10,12 @@ const CustomerSchema = new mongoose.Schema(
     address: { type: String, trim: true, maxlength: 300 },
     notes: { type: String, trim: true, maxlength: 2000 }, // comments / instructions, e.g. "inside leg 31in"
     contactBy: { type: String, enum: ["whatsapp", "sms", "email", "phone"], default: "whatsapp" },
+    // Body measurements: { unit: "in"|"cm", values: { waist: "32", ... }, notes, updatedAt }.
+    // Fields and checks live in src/lib/measurements.js; saved only through
+    // PUT /api/customers/:id/measurements, which moves the old set into
+    // measurementsHistory (newest first, last 10).
+    measurements: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    measurementsHistory: { type: [mongoose.Schema.Types.Mixed], default: undefined },
   },
   { timestamps: true }
 );

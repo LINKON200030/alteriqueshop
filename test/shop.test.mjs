@@ -72,6 +72,51 @@ async function settle() {
 }
 const slipsFor = (orderNo) => printer.slips.filter((s) => slipText(s).includes(orderNo) && /COPY/.test(slipText(s)));
 
+test("measurements: saved on the customer, checked, old sets kept, two tills saving at once lose nothing", async () => {
+  const c = await customer("Measured Person");
+  const put = (body) => till.call("PUT", `/api/customers/${c._id}/measurements`, body);
+
+  const first = await put({ unit: "in", values: { waist: "32", insideLeg: "31 1/2", chest: "40,5", neck: "" }, notes: "Likes a slim fit" });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.deepEqual(first.data.measurements.values, { waist: "32", insideLeg: "31 1/2", chest: "40.5" }, "blank left out, comma read as a point");
+  assert.equal(first.data.measurements.unit, "in");
+  assert.equal(first.data.measurements.notes, "Likes a slim fit");
+  assert.equal(first.data.measurementsHistory.length, 0);
+  // The customer record (and so the till's search) carries them.
+  const got = (await till.get(`/api/customers/${c._id}`)).data.customer;
+  assert.equal(got.measurements.values.insideLeg, "31 1/2");
+
+  // Nonsense and unknown fields are refused or ignored; nothing changes.
+  const bad = await put({ unit: "in", values: { waist: "thirty two" } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /Waist/);
+  const odd = await put({ unit: "cm", values: { waist: "81", $where: "1", "a.b": "2" } });
+  assert.deepEqual(odd.data.measurements.values, { waist: "81" });
+  assert.equal(odd.data.measurements.unit, "cm");
+  assert.equal(odd.data.measurementsHistory[0].values.waist, "32", "the old set moved to history");
+  assert.equal((await till.call("PUT", "/api/customers/000000000000000000000000/measurements", { values: {} })).status, 404);
+
+  // History keeps the last 10, newest first.
+  for (let i = 0; i < 12; i++) await put({ unit: "cm", values: { waist: String(60 + i) } });
+  const after = (await till.get(`/api/customers/${c._id}`)).data.customer;
+  assert.equal(after.measurements.values.waist, "71");
+  assert.equal(after.measurementsHistory.length, 10);
+  assert.deepEqual(after.measurementsHistory.slice(0, 3).map((h) => h.values.waist), ["70", "69", "68"]);
+
+  // Two tills (several taps) saving at once: every set ends up current or in history.
+  const d = await customer("Busy Fitting");
+  const waists = ["30", "31", "32", "33", "34", "35"];
+  const results = await Promise.all(waists.map((w) => till.call("PUT", `/api/customers/${d._id}/measurements`, { values: { waist: w } })));
+  assert.ok(results.every((r) => r.status === 200));
+  const fin = (await till.get(`/api/customers/${d._id}`)).data.customer;
+  const seen = [fin.measurements.values.waist, ...fin.measurementsHistory.map((h) => h.values.waist)].sort();
+  assert.deepEqual(seen, waists, "no save was lost");
+
+  // Editing the customer's details never touches the measurements.
+  await till.call("PATCH", `/api/customers/${d._id}`, { notes: "VIP" });
+  assert.equal((await till.get(`/api/customers/${d._id}`)).data.customer.measurements.values.waist, fin.measurements.values.waist);
+});
+
 // ---------------------------------------------------------------------------------
 test("signed-out people cannot open any page or any customer data", async () => {
   const c = await customer("Private Person");
@@ -86,10 +131,10 @@ test("signed-out people cannot open any page or any customer data", async () => 
   const apis = [
     ["GET", "/api/customers"], ["GET", `/api/customers/${c._id}`], ["GET", "/api/customers?q=Private"], ["GET", "/api/orders"], ["GET", "/api/orders/A-10001"],
     ["GET", "/api/reports?period=daily"], ["GET", "/api/reports/pdf?period=weekly"], ["GET", "/api/settings"], ["GET", "/api/status"], ["GET", "/api/print-jobs"],
-    ["GET", "/api/services"], ["GET", "/api/alerts"], ["POST", "/api/orders"], ["POST", "/api/print-jobs"], ["POST", "/api/customers"], ["GET", "/api/website/quotes"],
+    ["GET", "/api/services"], ["GET", "/api/alerts"], ["PUT", `/api/customers/${c._id}/measurements`], ["POST", "/api/orders"], ["POST", "/api/print-jobs"], ["POST", "/api/customers"], ["GET", "/api/website/quotes"],
   ];
   for (const [m, p] of apis) {
-    const r = await anon.call(m, p, m === "POST" ? {} : undefined);
+    const r = await anon.call(m, p, m === "GET" ? undefined : {});
     assert.equal(r.status, 401, `${m} ${p} should be 401, got ${r.status}`);
     assert.doesNotMatch(JSON.stringify(r.data), /Private Person|7700/);
   }
