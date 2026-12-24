@@ -47,7 +47,7 @@ export default function CustomerDetail() {
           {c.phone && <a className="btn" href={whatsappLink(c.phone, `Hi ${c.name.split(" ")[0]}, `)}>WhatsApp</a>}
           <button type="button" className="btn" onClick={() => setEditing(true)}>Edit details</button>
           <button type="button" className="btn" onClick={() => setMeasuring(true)}>Measurements</button>
-          <Link className="btn dark" href="/">New order</Link>
+          <Link className="btn dark" href={`/?customer=${c._id}`}>New order</Link>
         </div>
       </header>
 

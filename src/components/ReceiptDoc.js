@@ -40,7 +40,7 @@ export default function ReceiptDoc({ order: o, customer: c, shop, copy = "custom
       <dl className="doc-facts">
         <div><dt>Date</dt><dd>{fmtDateTime(o.createdAt)}</dd></div>
         <div><dt>Customer</dt><dd>{o.customerName}</dd></div>
-        <div><dt>Customer no.</dt><dd>{o.customerNo}</dd></div>
+        <div><dt>Customer no.</dt><dd><b>{o.customerNo}</b></dd></div>
         {o.readyBy && <div><dt>Ready by</dt><dd><b>{fmtDate(o.readyBy, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b></dd></div>}
         {isShop && c?.phone && <div><dt>Phone</dt><dd>{displayPhone(c.phone)}</dd></div>}
       </dl>

@@ -42,6 +42,19 @@ export default function Till() {
     api("/api/services").then((r) => (r.ok ? setServices(r.data) : toast(r.error || "Could not load the price list")));
   }, []);
 
+  // "New order" on a customer's page opens the till as /?customer=<id>: start the
+  // ticket with that customer already chosen. The id leaves the address bar
+  // straight away, so the next ticket on this till starts empty as usual.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("customer");
+    if (!id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    api(`/api/customers/${encodeURIComponent(id)}`).then((r) => {
+      if (r.ok) setCustomer((cur) => cur || r.data.customer);
+      else toast(r.error || "Could not load that customer");
+    });
+  }, []);
+
   const shown = services.filter((s) => s.category === cat);
   const discNum = discType === "amount" ? toPence(discValue) : Number(discValue);
   const discount = { type: discType, value: Number.isFinite(discNum) ? discNum : 0 };

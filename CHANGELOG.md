@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 — New order from a customer's page; customer number on every slip
+
+- **New order** on a customer's page opens the till with that customer already chosen.
+- The customer's own number (C-00005) is **bold** on the customer receipt, the shop copy, every
+  garment tag and the A5/A4 receipt, and is now in the "ready to collect" WhatsApp message too.
+
 ## 2026-12-24 — Orders as a job board
 
 - **Orders opens as a job board:** four columns — Received, In progress, Ready to collect,

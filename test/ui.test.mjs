@@ -312,6 +312,20 @@ test("customers, customer page and reprint from there", async () => {
   await page.click(".paper-btn:has-text('Print A4')");
   const r = await savePdf("receipt-A4-from-customer-page");
   assert.equal(r.w, 210);
+  // "New order" on a customer's page opens the till with that customer already chosen.
+  const james = data.people[1];
+  await go(`/customers/${james._id}`);
+  await page.click("header a:has-text('New order')");
+  await page.waitForSelector(`.cust:has-text("${james.customerNo}")`);
+  assert.match(await page.textContent(".cust"), /James Patel/);
+  assert.equal(new URL(page.url()).search, "", "the customer id leaves the address bar");
+  await shot("11e-till-from-customer-page");
+  await page.click("button.pill:has-text('Alterations')");
+  await page.click("text=Trouser shortening");
+  await page.click("button:has-text('Take order')");
+  await page.waitForSelector("text=Print garment tags");
+  assert.match(await page.textContent(".modal"), new RegExp(`James Patel · ${james.customerNo}`));
+  await page.click(".modal button:has-text('Done')");
 });
 
 test("reports: daily on the roll, weekly and monthly on A4", async () => {

@@ -235,7 +235,7 @@ export default function Orders() {
     update(o, { status: "collected", payBalance: true, method }, "Collected");
   }
 
-  const readyText = (o) => `Hi ${o.customerName.split(" ")[0]}, your order ${o.orderNo} at Alterique is ready to collect. Please bring your receipt. Thank you!`;
+  const readyText = (o) => `Hi ${o.customerName.split(" ")[0]}, your order ${o.orderNo} at Alterique is ready to collect (customer no. ${o.customerNo}). Please bring your receipt. Thank you!`;
   const late = (o) => o.readyBy && new Date(o.readyBy) < new Date() && ["received", "in_progress"].includes(o.status);
   const c = (view === "board" ? board?.counts : data.counts) || {};
   const waFor = (o) => (o.status === "ready" && o.customerPhone ? whatsappLink(o.customerPhone, readyText(o)) : null);

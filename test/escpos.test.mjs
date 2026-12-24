@@ -114,6 +114,16 @@ test("garment tags: one per garment, all within 40 columns", () => {
   assert.match(slipText(slips[8]), /9 of 9/);
 });
 
+test("every receipt and every tag shows the customer's own number, in bold", () => {
+  const { slips } = check(renderJob({ order, customer, shop, copies: ["customer", "shop", "tags"] }), "customer-number");
+  assert.equal(slips.length, 11, "customer copy, shop copy, 9 tags");
+  for (const [n, slip] of slips.entries()) {
+    const line = slip.lines.find((l) => l.text.includes(order.customerNo));
+    assert.ok(line, `slip ${n + 1} has ${order.customerNo}`);
+    assert.ok(line.bold, `slip ${n + 1}: the customer number is bold`);
+  }
+});
+
 test("no barcodes or QR codes anywhere", () => {
   const all = Buffer.concat([
     renderJob({ order, customer, shop, copies: ["customer", "shop", "tags"] }),

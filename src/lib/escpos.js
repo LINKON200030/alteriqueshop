@@ -229,7 +229,8 @@ export function renderSlip({ order: o, customer: c, shop, copy }) {
   r.size(3).bold(true).line(o.orderNo).bold(false).size(0);
   r.pair("Date", fmtDateTime(o.createdAt));
   r.pair("Customer", o.customerName || "");
-  r.pair("Customer no.", o.customerNo || "");
+  // The customer's own number, for life: bold so it is easy to quote back.
+  r.bold(true).pair("Customer no.", o.customerNo || "").bold(false);
   if (isShop && c?.phone) r.pair("Phone", displayPhone(c.phone));
   if (o.readyBy) {
     r.bold(true).pair("READY BY", fmtDate(o.readyBy, { weekday: "short", day: "numeric", month: "short" })).bold(false);
@@ -284,7 +285,7 @@ export function renderTag({ order: o, item, tagNo, n, of }) {
   r.bold(true).wrapped(item.name).bold(false);
   if (item.note) r.wrapped(item.note);
   r.line(o.customerName || "");
-  r.line(o.customerNo || "");
+  r.bold(true).line(o.customerNo || "").bold(false);
   if (o.readyBy) r.bold(true).line(`Ready ${fmtDate(o.readyBy)}`).bold(false);
   return r.cut().build();
 }
