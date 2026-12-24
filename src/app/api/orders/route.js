@@ -6,6 +6,7 @@ import Order, { STATUSES } from "@/models/Order";
 import Customer from "@/models/Customer";
 import Service from "@/models/Service";
 import Payment from "@/models/Payment";
+import PrintJob from "@/models/PrintJob";
 import { nextNumber } from "@/models/Counter";
 import { calcTotals, toPence } from "@/lib/money";
 import { periodRange } from "@/lib/dates";
@@ -147,21 +148,26 @@ export const POST = route(async (req) => {
   const depositMethod = ["card", "cash"].includes(body.depositMethod) ? body.depositMethod : "cash";
   const deposit = paymentMethod === "on_collection" ? poundsField(body.paid, "The deposit") : 0;
 
-  // All checks passed — now take the number and build the tags.
-  const orderNo = "A-" + (await nextNumber("order", 10001));
-  let tag = 1; // every garment gets its own tag number
-  const items = lines.map(({ s, qty, unitPrice, note }) => {
-    const tagNos = Array.from({ length: qty }, () => `${orderNo}-${tag++}`);
-    return { service: s._id, name: s.name, category: s.category, unitPrice, priceType: s.priceType || "fixed", qty, tagNo: tagNos[0], tagNos, note };
-  });
+  // All checks passed. The order number is taken inside the transaction below,
+  // so a request that loses a double-tap race gives its number back (on a replica
+  // set such as Atlas; on a standalone database a number can occasionally be skipped).
+  const tagItems = (orderNo) => {
+    let tag = 1; // every garment gets its own tag number
+    return lines.map(({ s, qty, unitPrice, note }) => {
+      const tagNos = Array.from({ length: qty }, () => `${orderNo}-${tag++}`);
+      return { service: s._id, name: s.name, category: s.category, unitPrice, priceType: s.priceType || "fixed", qty, tagNo: tagNos[0], tagNos, note };
+    });
+  };
 
-  const totals = calcTotals(items, discount);
+  const totals = calcTotals(tagItems("A-0"), discount);
   const paid = paymentMethod === "on_collection" ? Math.min(deposit, totals.total) : totals.total;
 
   try {
     // Order, payment and customer touch are written together: the cash-up can
     // never disagree with the orders because one write landed and another did not.
     const order = await withTransaction(async (session) => {
+      const orderNo = "A-" + (await nextNumber("order", 10001, session));
+      const items = tagItems(orderNo);
       const [created] = await Order.create(
         [
           {
@@ -204,6 +210,11 @@ export const POST = route(async (req) => {
           { session }
         );
       }
+      // The customer copy and the shop copy print by themselves, in that order, as
+      // one job. Queued here, inside the same transaction and keyed on the order,
+      // so a double tap or a retry can never print them twice, and an order that
+      // failed to save never prints at all. Garment tags wait for staff to ask.
+      await PrintJob.create([{ orderNo, copies: ["customer", "shop"], kind: "order", key: `receipts:${orderNo}` }], { session });
       await Customer.updateOne({ _id: customer._id }, { $set: { updatedAt: new Date() } }, { session });
       return created;
     });

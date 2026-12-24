@@ -13,8 +13,12 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // If an agent dies mid-job the row would sit in "printing" forever, so anything
-// claimed longer ago than this is handed out again.
-const STALE_MS = 2 * 60 * 1000;
+// claimed longer ago than this is handed out again. Long: the agent waits for the
+// impact printer to finish a job (a slip with many tags can take two minutes),
+// and handing it out again while it is still printing would print it twice. An
+// agent that restarts releases its own jobs at once (?fresh=1), so a crash does
+// not leave receipts waiting this long.
+const STALE_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
 // GET /api/agent/next — claim the oldest queued job and return it as ESC/POS bytes.
@@ -28,6 +32,12 @@ export const GET = route(async (req) => {
 
   // Heartbeat: proves the agent is alive even when there is nothing to print.
   await AgentStatus.updateOne({ _id: agent }, { $set: { lastSeen: new Date() } }, { upsert: true });
+
+  // The agent has just started: anything it had claimed before it stopped never
+  // finished, so put it straight back in the queue.
+  if (req.nextUrl.searchParams.get("fresh") === "1") {
+    await PrintJob.updateMany({ status: "printing", claimedBy: agent }, { $set: { status: "queued" }, $unset: { claimedAt: "", claimedBy: "" } });
+  }
 
   // Return abandoned jobs to the queue before looking for new work.
   await PrintJob.updateMany(

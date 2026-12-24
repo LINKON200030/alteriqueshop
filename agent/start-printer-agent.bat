@@ -1,7 +1,7 @@
 @echo off
 rem Starts the Alterique print agent and restarts it if it ever stops.
-rem Put a shortcut to this file on the desktop named "Start Alterique printer",
-rem and one in the Startup folder (Win+R, shell:startup) so it starts with Windows.
+rem install-till.bat starts it (minimised) every time Windows starts. If it is
+rem ever closed, restarting the PC or double-clicking this file brings it back.
 title Alterique printer - keep this window open
 cd /d "%~dp0"
 :loop

@@ -29,7 +29,7 @@ export const GET = route(async () => {
       key: "agent",
       severity: "error",
       title: "Receipts are waiting, but no printer agent is connected",
-      steps: ["On the shop laptop, double-click “Start Alterique printer”.", "If it has never been set up, follow OPERATIONS.md §5 (the manager’s job)."],
+      steps: ["Restart the till PC: the printer agent starts by itself with Windows.", "If it has never been set up, follow GO-LIVE.md (the manager’s job)."],
     });
   } else if (agent && !agentOnline) {
     warnings.push({ key: "agent", ...AGENT_OFFLINE_HELP, since: agent.lastSeen });

@@ -1,4 +1,4 @@
-// Wording shared by the report on screen, the thermal slip and the PDF.
+// Wording shared by the report on screen, the roll slip, the A4 print and the PDF.
 // Safe for the browser: no database imports here.
 import { fmtDate } from "@/lib/dates";
 

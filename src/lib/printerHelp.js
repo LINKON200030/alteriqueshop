@@ -1,4 +1,6 @@
-// What each printer problem means, in words for counter staff, and what to do.
+// What each problem with the ROLL printer (Bixolon SRP-275III, an impact printer
+// on 76mm plain paper, on the shop network) means, in words for counter staff,
+// and what to do.
 // Shared by the warning banner on every page, the Settings page, the print
 // agent's console window, and the fault emails. Safe to import in the browser.
 //
@@ -12,15 +14,15 @@ export const PRINTER_HELP = {
   paper_low: {
     severity: "warn",
     title: "Printer paper is nearly finished",
-    steps: ["Have a new 80mm roll ready.", "Swap it at the next quiet moment — receipts still print for now."],
+    steps: ["Have a new 76mm roll ready (plain paper, not thermal).", "Swap it at the next quiet moment — receipts still print for now."],
   },
   paper_out: {
     severity: "error",
     title: "Printer is OUT OF PAPER",
     steps: [
       "Open the printer cover.",
-      "Put in a new 80mm roll, paper coming off the BOTTOM of the roll toward you.",
-      "Pull a little paper out past the edge and close the cover firmly until it clicks.",
+      "Put in a new 76mm roll of plain paper (not thermal), paper coming off the BOTTOM of the roll toward you.",
+      "Feed the end through as shown inside the cover, pull a little out, and close the cover firmly.",
       "Waiting receipts will print by themselves.",
     ],
   },
@@ -71,7 +73,7 @@ export const PRINTER_HELP = {
   unknown: {
     severity: "warn",
     title: "Printer status unknown",
-    steps: ["The print agent has not reported the printer yet. Check the agent is running on the shop laptop."],
+    steps: ["The print agent has not reported the printer yet. Check the till PC is on: the agent starts with Windows."],
   },
 };
 
@@ -79,10 +81,9 @@ export const AGENT_OFFLINE_HELP = {
   severity: "error",
   title: "The printer agent is NOT RUNNING",
   steps: [
-    "Check the shop laptop is switched on and connected to the internet.",
-    "On the laptop, double-click “Start Alterique printer” on the desktop.",
-    "If a black window is already open, close it and start it again.",
-    "Still not working? Restart the laptop.",
+    "Check the till PC is switched on and connected to the internet.",
+    "Restart the till PC: the printer agent starts by itself with Windows.",
+    "Still not working? Tell the manager (the agent can also be started with “Start Alterique printer” in the till folder).",
   ],
 };
 

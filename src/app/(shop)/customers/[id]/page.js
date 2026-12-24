@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { api } from "@/lib/http";
 import { paymentStatusOf, paymentSummary, PAYMENT_LABEL } from "@/lib/paymentStatus";
 import SendReceipt from "@/components/SendReceipt";
+import ReceiptPrint from "@/components/ReceiptPrint";
 
 const PAY_CHIP = { due: "fit", paid: "ready", refunded: "late" };
 
@@ -21,6 +22,7 @@ export default function CustomerDetail() {
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(null);
+  const [printing, setPrinting] = useState(null);
 
   const load = useCallback(async () => {
     const res = await api(`/api/customers/${id}`);
@@ -36,11 +38,11 @@ export default function CustomerDetail() {
     <>
       <header className="head">
         <div>
-          <div className="eyebrow"><Link href="/customers">Customers</Link> · {c.customerNo}</div>
+          <div className="eyebrow"><Link className="rowlink" href="/customers">← Customers</Link> · {c.customerNo}</div>
           <h1>{c.name}</h1>
         </div>
         <div className="row">
-          {c.phone && <a className="btn" href={whatsappLink(c.phone, `Hi ${c.name.split(" ")[0]}, `)} target="_blank" rel="noopener">WhatsApp</a>}
+          {c.phone && <a className="btn" href={whatsappLink(c.phone, `Hi ${c.name.split(" ")[0]}, `)}>WhatsApp</a>}
           <button type="button" className="btn" onClick={() => setEditing(true)}>Edit details</button>
           <Link className="btn dark" href="/">New order</Link>
         </div>
@@ -78,7 +80,7 @@ export default function CustomerDetail() {
                 <b>{gbp(o.total)}</b>
               </div>
               <div className="row">
-                <Link className="btn sm" href={`/print/${o.orderNo}?copies=customer`} target="_blank">Reprint receipt</Link>
+                <button type="button" className="btn sm" onClick={() => setPrinting(o)}>Print receipt</button>
                 <button type="button" className="btn sm" onClick={() => setSending(o)}>Send receipt</button>
               </div>
             </div>
@@ -107,6 +109,7 @@ export default function CustomerDetail() {
           </div>
         </div>
       )}
+      {printing && <ReceiptPrint order={printing} onClose={() => setPrinting(null)} />}
       {editing && (
         <CustomerForm
           initial={c}

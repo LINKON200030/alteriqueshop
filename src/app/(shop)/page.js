@@ -185,9 +185,9 @@ export default function Till() {
             <div className="line" key={l.key} style={{ flexWrap: "wrap" }}>
               <div className="t">
                 <b>{l.name}</b>
-                <div className="row" style={{ gap: 6, marginTop: 5 }}>
+                <div className="row" style={{ gap: 8, marginTop: 6 }}>
                   <button type="button" className="qty" aria-label="One less" onClick={() => (l.qty > 1 ? change(l.key, { qty: l.qty - 1 }) : remove(l.key))}>−</button>
-                  <span style={{ minWidth: 18, textAlign: "center" }}>{l.qty}</span>
+                  <span className="qty-n">{l.qty}</span>
                   <button type="button" className="qty" aria-label="One more" onClick={() => change(l.key, { qty: l.qty + 1 })}>+</button>
                 </div>
               </div>
@@ -204,7 +204,7 @@ export default function Till() {
                 <strong>{gbp(l.unitPrice * l.qty)}</strong>
               )}
               <button type="button" className="x" aria-label={`Remove ${l.name}`} onClick={() => remove(l.key)}>×</button>
-              <input className="input" style={{ height: 34, fontSize: 13, marginTop: 7 }} placeholder="Item note (optional)" value={l.note} onChange={(e) => change(l.key, { note: e.target.value })} aria-label={`Note for ${l.name}`} />
+              <input className="input line-note" placeholder="Item note (optional)" value={l.note} onChange={(e) => change(l.key, { note: e.target.value })} aria-label={`Note for ${l.name}`} />
             </div>
           ))}
 
@@ -257,7 +257,7 @@ export default function Till() {
             </div>
           )}
 
-          <button type="button" className="btn dark block" onClick={takeOrder} disabled={saving}>{saving ? "Saving…" : "Take order & print ticket"}</button>
+          <button type="button" className="btn dark block" onClick={takeOrder} disabled={saving}>{saving ? "Saving…" : "Take order"}</button>
         </div>
       </aside>
 

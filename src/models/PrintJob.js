@@ -3,9 +3,9 @@ import mongoose from "mongoose";
 // A queued print job, waiting for the shop's print agent to collect it.
 //
 // Why a queue at all: the app is hosted, so the server has no route to a printer
-// sitting on a USB cable in the shop. The agent on the shop laptop pulls work
+// sitting in the shop. The agent on the till PC pulls work
 // from here. A queue also means a print survives a jammed printer, a closed
-// browser, or the laptop being rebooted mid-order — nothing is silently lost.
+// browser, or the PC being rebooted mid-order — nothing is silently lost.
 
 export const PRINT_STATUSES = ["queued", "printing", "done", "failed"];
 
@@ -26,10 +26,17 @@ const PrintJobSchema = new mongoose.Schema(
     printedAt: Date,
 
     requestedBy: String, // which till queued it, for tracing
+
+    // Makes queuing idempotent. "receipts:A-10001" is written in the same
+    // transaction as the order, so an order can only ever queue its two receipts
+    // once; "req:<id>" is one tap on a till, so a double tap or a retry after a
+    // dropped connection finds the job already there instead of printing twice.
+    key: String,
   },
   { timestamps: true }
 );
 
+PrintJobSchema.index({ key: 1 }, { unique: true, sparse: true, name: "key_unique" });
 // Oldest first — receipts must print in the order they were taken.
 PrintJobSchema.index({ status: 1, createdAt: 1 });
 // Printed jobs are only history; drop them after 90 days so the queue stays small.

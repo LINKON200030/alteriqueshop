@@ -12,7 +12,10 @@ export function displayPhone(p = "") {
   return p;
 }
 
-// WhatsApp click-to-chat link with a pre-filled message (free, no API needed).
+// Opens the WhatsApp app on this computer with the message typed in (free, no API).
+// The till runs full screen with no tabs, so this hands over to the WhatsApp
+// desktop app instead of opening wa.me in a browser tab staff could not close.
+// install-till.bat lets Chrome open whatsapp: links without asking.
 export function whatsappLink(phone, text) {
-  return "https://wa.me/" + normalisePhone(phone) + "?text=" + encodeURIComponent(text);
+  return "whatsapp://send?phone=" + normalisePhone(phone) + "&text=" + encodeURIComponent(text);
 }

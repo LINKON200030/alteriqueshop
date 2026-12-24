@@ -8,6 +8,7 @@ import { displayPhone, whatsappLink } from "@/lib/phone";
 import { fmtDate } from "@/lib/dates";
 import { paymentStatusOf, paymentSummary, PAYMENT_LABEL } from "@/lib/paymentStatus";
 import SendReceipt from "@/components/SendReceipt";
+import ReceiptPrint from "@/components/ReceiptPrint";
 
 const FILTERS = [["open", "All open"], ["received", "Received"], ["in_progress", "In progress"], ["ready", "Ready to collect"], ["overdue", "Overdue"], ["collected", "Collected"], ["due", "Payment due"], ["refunded", "Refunded"], ["cancelled", "Cancelled"]];
 const PAY_CHIP = { due: "fit", paid: "ready", refunded: "late" };
@@ -83,6 +84,7 @@ export default function Orders() {
   const [collecting, setCollecting] = useState(null); // order whose balance is being taken
   const [refunding, setRefunding] = useState(null);
   const [sending, setSending] = useState(null);
+  const [printing, setPrinting] = useState(null); // order being reprinted on paper
   const seq = useRef(0);
 
   // `quiet` is the background refresh: it must not spam toasts while offline.
@@ -175,7 +177,7 @@ export default function Orders() {
               const [cls, label] = late(o) ? ["late", "Overdue"] : CHIP[o.status];
               return (
                 <tr key={o._id}>
-                  <th scope="row"><Link className="rowlink" href={`/print/${o.orderNo}?copies=customer,shop,tags`} target="_blank">{o.orderNo}</Link></th>
+                  <th scope="row"><button type="button" className="rowlink" title="Print this receipt" onClick={() => setPrinting(o)}>{o.orderNo}</button></th>
                   <td><Link className="rowlink" href={`/customers/${o.customer}`}>{o.customerName}</Link><div className="sub">{o.customerNo} · {displayPhone(o.customerPhone)}</div></td>
                   <td>{o.items.map((i) => (i.qty > 1 ? `${i.name} ×${i.qty}` : i.name)).join(", ")}<div className="sub">{gbp(o.total)} · {paymentSummary(o, gbp)}</div></td>
                   <td>{fmtDate(o.readyBy) || "—"}</td>
@@ -184,11 +186,12 @@ export default function Orders() {
                   <td className="num">
                     <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
                       {o.status === "ready" && o.customerPhone && (
-                        <a className="btn sm" href={whatsappLink(o.customerPhone, readyText(o))} target="_blank" rel="noopener">WhatsApp</a>
+                        <a className="btn sm" href={whatsappLink(o.customerPhone, readyText(o))}>WhatsApp</a>
                       )}
                       {NEXT[o.status] && <button type="button" className={"btn sm" + (o.status === "ready" ? " dark" : "")} disabled={busy === o._id} onClick={() => advance(o)}>{busy === o._id ? "Saving…" : NEXT[o.status][1]}</button>}
                     </div>
                     <div className="row" style={{ justifyContent: "flex-end", gap: 6, marginTop: 6 }}>
+                      <button type="button" className="btn sm" onClick={() => setPrinting(o)}>Print</button>
                       <button type="button" className="btn sm" onClick={() => setSending(o)}>Send receipt</button>
                       {o.status !== "cancelled" && paymentStatusOf(o) !== "refunded" && (
                         <button type="button" className="btn sm" onClick={() => setRefunding(o)}>{o.paid > 0 ? "Refund" : "Cancel"}</button>
@@ -213,6 +216,7 @@ export default function Orders() {
 
       {refunding && <RefundDialog order={refunding} onClose={() => setRefunding(null)} onDone={() => { setRefunding(null); load(); }} />}
       {sending && <SendDialog order={sending} onClose={() => setSending(null)} />}
+      {printing && <ReceiptPrint order={printing} onClose={() => setPrinting(null)} />}
 
       {collecting && (
         <div className="modal-back" onClick={(e) => e.target === e.currentTarget && setCollecting(null)}>

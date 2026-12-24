@@ -1,7 +1,9 @@
 # CLAUDE.md — Alterique Shop System
 
 Point-of-sale and CRM for Alterique (alterations, dry cleaning, bridal, curtains), London.
-Owner-facing, used on a till computer with an 80mm thermal printer.
+Owner-facing, used on a Windows 11 till PC (15.6" touchscreen, no keyboard, Chrome in kiosk mode at
+1536x864 CSS px) with a Bixolon SRP-275III roll printer (impact, 76mm plain paper, cutter, network) and a
+Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a day.
 
 ## Stack and conventions
 - Next.js 15 App Router, **JavaScript only (no TypeScript)**, Tailwind CSS 4, MongoDB via Mongoose 8.
@@ -46,12 +48,25 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
   Keep Node-only imports inside the `NEXT_RUNTIME === "nodejs"` check in instrumentation.
 - **Money taken** is recorded in `src/models/Payment.js`, one row per movement, dated when it was taken.
   Reports count the drawer from Payments, never from `order.paid`. See `OPERATIONS.md`.
-- **Printing** does not use the browser. The server renders ESC/POS in `src/lib/escpos.js`; jobs queue in
-  `src/models/PrintJob.js`; the shop laptop runs `agent/print-agent.mjs`, which polls `/api/agent/next`
+- **Roll printing** does not use the browser. The server renders ESC/POS in `src/lib/escpos.js`; jobs queue in
+  `src/models/PrintJob.js`; the till PC runs `agent/print-agent.mjs`, which polls `/api/agent/next`
   with a bearer `PRINT_AGENT_TOKEN` and writes the bytes to the printer. Keep receipt layout in `escpos.js`
-  so the agent never needs reinstalling. `src/app/print/[id]` is now only a preview/fallback.
+  so the agent never needs reinstalling. `src/app/print/[id]` is now only an A5/A4 preview.
+  - SRP-275III rules: **40 columns** (font B, 7x9, selected at the start of every job with code page 437).
+    Big/bold/underline only via **ESC !** (it has no GS !), and every ESC ! re-sends ESC t and ESC a.
+    Use `fit()`/`wrapText()` so nothing passes 40; no barcodes or QR codes. `npm test` checks the bytes
+    against the manual's command list (`test/helpers/escpos-check.mjs`).
+  - `POST /api/orders` queues the customer + shop receipts **inside the order transaction**
+    (PrintJob `key: receipts:<orderNo>`, unique). Tags only print from the *Print garment tags* button;
+    `/api/print-jobs` takes a `requestRef` per tap (`key: req:<ref>`) so a double tap prints once.
+- **Laser printing** (lost receipts A5/A4, A4 reports) goes through the browser: `PrintSheet`/`PaperDialog`
+  in `src/components/PaperPrint.js` draw the document at the end of <body>, set `@page` size and margins
+  for that document, and call `window.print()` (the till runs `--kiosk-printing`, so no dialog).
+  Documents: `ReceiptDoc.js`, `ReportDoc.js`; `ReceiptPrint.js` loads an order and offers A5/A4.
+- **Nothing opens a new tab** on the till (no `target="_blank"`, no `window.open`): staff cannot close a tab
+  in kiosk mode. WhatsApp/SMS use `whatsapp://` / `sms:` links. **Everything tappable is at least 44px.**
 - **Reports**: figures come only from `buildReport()` in `src/lib/report.js`; wording from `src/lib/reportText.js`.
-  Daily prints on the thermal printer (`PrintJob` kind `report`, `renderDailyReport()` in `escpos.js`, preview at
+  Daily prints on the roll printer (`PrintJob` kind `report`, `renderDailyReport()` in `escpos.js`, preview at
   `/print/report/[date]`). Weekly and monthly are A4 PDFs from `/api/reports/pdf` (`src/lib/reportPdf.js`, pdfkit,
   fonts in `src/assets/fonts`).
 - **Website** (`/website`): manages the public site (separate AlteriqueUk repo, own MongoDB) through its API,
@@ -62,7 +77,8 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
 
 ## Layout
 - `src/app/(shop)/` — pages with the sidebar: till (`page.js`), `orders`, `customers`, `customers/[id]`, `reports`, `partners`.
-- `src/app/print/[id]` — 80mm slips: `?copies=customer,shop,tags`.
+- `src/app/print/[id]` — receipt preview on A5/A4: `?paper=a5|a4&copy=customer|shop`.
+- `agent/windows/` — the till PC installer (`install-till.bat` / `uninstall-till.bat` at the root call these).
 - `src/app/api/` — `customers`, `customers/[id]`, `services`, `orders`, `orders/[id]`, `reports`, `login`, `logout`.
 - `src/app/(shop)/prices` — price list admin; `src/app/(shop)/settings` — shop details.
 - `src/models/` — Customer, Service, Order, Counter, Payment, Settings, LoginAttempt.
@@ -84,7 +100,10 @@ Retail partners page stays as a static layout until its logic is designed. Onlin
    Run `npm run backfill-payments` once on an existing database.
 - Security hardening: scrypt password, expiring signed sessions, login lockout, CSP + security headers.
 - Backups: `npm run backup` / `npm run restore` (Extended JSON, type-faithful). Restore tested end to end.
-- Direct thermal printing via a queue + on-site print agent — no Chrome dialog.
+- Direct roll printing via a queue + on-site print agent — no Chrome dialog.
+- Go-live for the real shop (see `GO-LIVE.md`): SRP-275III layout, receipts queued with the order,
+  A5/A4 laser printing, 44px tap targets, no new tabs, Vercel config (`vercel.json`, `after()` for alerts),
+  one-click till PC installer, `npm test`.
 - Website admin inside the shop system (`/website`): quotes, messages, blog, page text and pictures.
 - Printer by IP with live status (paper/cover/off), staff warning bar incl. network drop,
   email alerts on faults, payment stages Due/Paid/Refunded, refund/cancel with reason,
@@ -98,6 +117,8 @@ Retail partners page stays as a static layout until its logic is designed. Onlin
 8. Later: retail partner billing, online booking.
 
 ## Testing
+`npm test` = build + everything in `test/` (local DB copy on its own port and folder, fake SMTP, fake SRP-275III
+on port 9100, the real print agent, Chrome via playwright-core for screenshots/PDFs in `test-output/`).
 Local: `npm run dev:db` (persistent replica set on port 27027, data in `.localdb/`) then `npm run dev`.
 `npm run build` must pass. Operations, security and backup/restore are documented in `OPERATIONS.md`. For a local DB without Atlas, `mongodb-memory-server` works for quick tests.
 Check money maths with a discount and a pay-on-collection order before shipping changes to orders or reports.

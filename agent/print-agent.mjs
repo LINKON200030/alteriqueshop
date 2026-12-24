@@ -1,6 +1,7 @@
 // Alterique print agent.
 //
-// Runs on the shop laptop. Talks to the thermal printer over the network by its
+// Runs on the till PC. Talks to the roll printer (Bixolon SRP-275III impact
+// printer, 76mm paper) over the network by its
 // IP address (raw TCP, port 9100), and to the hosted shop system over the internet:
 //
 //   1. Asks the printer for its status every few seconds — powered? paper? cover
@@ -14,7 +15,7 @@
 //
 // Config: agent/.env.agent (see agent/.env.agent.example).
 // Deliberately dependency-free: only Node built-ins, so it installs on a shop
-// laptop with nothing but Node present, and cannot break on an npm update.
+// PC with nothing but Node present, and cannot break on an npm update.
 // Shut it down with Ctrl+C.
 
 import { readFileSync, existsSync } from "node:fs";
@@ -69,12 +70,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- what staff see in this window -------------------------------------------
 // The shop system shows the same guidance in the browser; this copy is for
-// whoever is looking at the laptop.
+// whoever is looking at the PC.
 const HELP = {
   ok: ["Printer ready"],
   ok_unverified: ["Printer connected (it does not report paper/cover status)"],
-  paper_low: ["Paper nearly finished", "Have a new 80mm roll ready."],
-  paper_out: ["OUT OF PAPER", "Open the cover, put in a new 80mm roll, close the cover until it clicks."],
+  paper_low: ["Paper nearly finished", "Have a new 76mm plain-paper roll ready."],
+  paper_out: ["OUT OF PAPER", "Open the cover, put in a new 76mm plain-paper roll, close the cover firmly."],
   cover_open: ["COVER OPEN", "Close the printer cover firmly until it clicks."],
   cutter_error: ["PAPER JAM", "Switch the printer OFF, open the cover, remove jammed paper, close it, switch ON."],
   error: ["PRINTER FAULT", "Switch the printer OFF, wait 10 seconds, switch it back ON."],
@@ -152,15 +153,106 @@ function queryPrinter() {
   });
 }
 
-function printBytes(bytes) {
+// Sends a job and waits until the printer has really printed all of it.
+//
+// The bytes are followed by "GS r 1" (transmit paper sensor status, manual p.67).
+// Unlike the real-time status query, the printer answers it only when it reaches
+// it in its buffer — after printing and cutting everything before it — and it
+// cannot answer while it is stopped for lack of paper. So that reply means "all
+// printed".
+//
+// While waiting, the agent asks for the real-time status (DLE EOT 2 and 4) on
+// the same connection every couple of seconds. If the paper runs out or the
+// cover opens part way, the rest of the job is still in the printer's memory: it
+// carries on by itself once the roll is changed, so the agent just keeps
+// waiting (and tells the shop system, so staff see what to do). Nothing is
+// printed twice and nothing is lost.
+//
+// Resolves "printed", or "unconfirmed" if the printer took the job, says it is
+// fine, but never answered GS r (a printer that does not support it). Rejects if
+// the printer could not take the job; err.partial is set if the connection was
+// lost after the job was sent (the printer was switched off part way).
+const CONFIRM = String(cfg.CONFIRM_PRINT ?? "1") !== "0";
+let confirmWorks = null; // learnt: does this printer answer GS r?
+const isRealtimeReply = (b) => (b & 0x93) === 0x12; // DLE EOT replies: bit 1 and 4 on, 0 and 7 off
+const STATUS_POLL_MS = 2000;
+const HEARTBEAT_MS = 15000;
+
+function printBytes(bytes, onState = () => {}) {
+  const confirm = CONFIRM && confirmWorks !== false;
+  const lines = bytes.reduce((n, b) => n + (b === 0x0a ? 1 : 0), 0);
+  // An impact printer manages roughly 4 lines a second; allow plenty.
+  const quietLimitMs = 20000 + lines * 400;
   return new Promise((resolve, reject) => {
     const socket = createConnection({ host: PRINTER_IP, port: PRINTER_PORT });
-    const fail = (err) => { socket.destroy(); reject(err); };
-    socket.setTimeout(10000);
-    socket.on("timeout", () => fail(new Error(`Printer at ${ADDRESS} did not respond`)));
-    socket.on("error", fail);
-    socket.on("connect", () => socket.write(bytes, () => socket.end()));
-    socket.on("close", resolve);
+    let sent = false;
+    let settled = false;
+    let poll = null;
+    let state = "ok";
+    let okSince = 0; // since when the printer has said "fine" while we wait
+    let lastBeat = 0;
+    let replies = [];
+    const finish = (fn, v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      socket.destroy();
+      fn(v);
+    };
+    const fail = (message, partial) => finish(reject, Object.assign(new Error(message), { partial }));
+    let timer = setTimeout(() => fail(`Printer at ${ADDRESS} did not respond`, false), 10000);
+    socket.on("error", (err) => fail(err.message || String(err), sent));
+    socket.on("close", () => {
+      if (!sent) return fail(`Printer at ${ADDRESS} closed the connection`, false);
+      if (!confirm) return finish(resolve, "printed");
+      fail("The printer connection was lost part way (switched off?)", true);
+    });
+
+    const check = () => {
+      if (settled) return;
+      const now = Date.now();
+      if (state === "ok" && now - okSince > quietLimitMs) return finish(resolve, "unconfirmed");
+      replies = [];
+      socket.write(Buffer.from([0x10, 0x04, 2, 0x10, 0x04, 4]));
+    };
+
+    socket.on("connect", () => {
+      const payload = confirm ? Buffer.concat([bytes, Buffer.from([0x1d, 0x72, 0x01])]) : bytes;
+      socket.write(payload, () => {
+        sent = true;
+        clearTimeout(timer);
+        if (!confirm) { socket.end(); return; }
+        okSince = Date.now();
+        poll = setInterval(check, STATUS_POLL_MS);
+      });
+    });
+
+    socket.on("data", (chunk) => {
+      if (!sent) return;
+      for (const b of chunk) {
+        if (!isRealtimeReply(b)) {
+          // The GS r answer: everything before it is printed and cut.
+          confirmWorks = true;
+          if (state !== "ok") onState("ok");
+          return finish(resolve, "printed");
+        }
+        replies.push(b);
+        if (replies.length === 2) {
+          const [offline, paper] = replies;
+          replies = [];
+          const now = Date.now();
+          const next = offline & 0x04 ? "cover_open" : paper & 0x60 || offline & 0x20 ? "paper_out" : offline & 0x40 ? "error" : "ok";
+          if (next !== state || now - lastBeat > HEARTBEAT_MS) {
+            if (next !== state) announce(next);
+            lastBeat = now;
+            onState(next);
+          }
+          if (next === "ok" && state !== "ok") okSince = now; // it has just been fixed: give it time to finish
+          state = next;
+        }
+      }
+    });
   });
 }
 
@@ -171,13 +263,15 @@ const auth = { Authorization: `Bearer ${TOKEN}` };
 // hang the loop forever and nothing would print until someone restarted it.
 const HTTP_TIMEOUT_MS = 20000;
 
+let fresh = true; // first claim after starting: release anything this agent left half done
 async function claimJob() {
-  const res = await fetch(`${APP_URL}/api/agent/next?agent=${encodeURIComponent(AGENT_NAME)}`, {
+  const res = await fetch(`${APP_URL}/api/agent/next?agent=${encodeURIComponent(AGENT_NAME)}${fresh ? "&fresh=1" : ""}`, {
     headers: auth,
     signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
   });
-  if (res.status === 204) return null;
+  if (res.status === 204) { fresh = false; return null; }
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+  fresh = false;
   return res.json();
 }
 
@@ -193,13 +287,15 @@ async function reportPrinter(printer) {
 
 // Retried, because a lost "printed OK" makes the server hand the same job out
 // again two minutes later, and the customer gets a duplicate receipt.
-async function ack(id, ok, error) {
+// requeue: the printer stopped part way (paper out, cover open): print the whole
+// job again once it is fixed, without counting it as one of the job's 3 chances.
+async function ack(id, ok, error, requeue = false) {
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const res = await fetch(`${APP_URL}/api/agent/ack`, {
         method: "POST",
         headers: { ...auth, "Content-Type": "application/json" },
-        body: JSON.stringify({ id, ok, error }),
+        body: JSON.stringify({ id, ok, error, requeue }),
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       });
       if (res.ok || res.status === 404) return;
@@ -262,13 +358,37 @@ while (running) {
       const bytes = Buffer.from(job.bytesB64, "base64");
       const label = job.kind === "test" ? "test page" : job.orderNo;
       try {
-        await printBytes(bytes);
+        // Keeps the shop system told (and the agent "online") during a long wait,
+        // e.g. while the paper is changed part way through this job.
+        const result = await printBytes(bytes, (state) => {
+          printer = { state };
+          reportPrinter(printer).then(() => { reportedState = state; lastReport = Date.now(); }).catch(() => {});
+        });
+        if (result === "unconfirmed") {
+          // No "all printed" reply. Ask the printer why.
+          const after = await queryPrinter();
+          if (!READY.has(after.state)) {
+            printer = after;
+            announce(after.state, after.detail);
+            await ack(job.id, false, `Stopped part way: ${(HELP[after.state] || [after.state])[0]}`, true);
+            console.error(`${stamp()}  ${label} did not finish printing. It will print again in full once the printer is fixed — tear off the part-printed slip.`);
+            lastCheck = Date.now();
+            continue;
+          }
+          // The printer is fine, it just never answers GS r. Count it as printed
+          // (printing it again would give the customer two), and stop asking.
+          if (confirmWorks === null) {
+            confirmWorks = false;
+            console.log(`${stamp()}  (this printer does not confirm jobs; carrying on without confirmation)`);
+          }
+        }
         await ack(job.id, true);
         console.log(`${stamp()}  printed ${label} (${bytes.length} bytes)`);
         lastCheck = 0; // re-check now: the roll may just have run out
       } catch (err) {
         const message = String(err?.message || err);
-        await ack(job.id, false, message);
+        // Lost part way (switched off): print the whole job again once it is back.
+        await ack(job.id, false, message, Boolean(err?.partial));
         console.error(`${stamp()}  FAILED ${label}: ${message}`);
         lastCheck = 0;
         await sleep(3000);
@@ -282,7 +402,7 @@ while (running) {
       const bar = "=".repeat(64);
       console.error(`\n${bar}\n${stamp()}  !! NETWORK DROPPED — cannot reach the shop system`);
       console.error(`    ${String(err?.message || err)}`);
-      console.error("    Check this laptop's WiFi and the shop router. Retrying every few seconds…");
+      console.error("    Check this PC's network and the shop router. Retrying every few seconds…");
       console.error(`${bar}\n`);
       reportedState = null; // report again as soon as we are back
     }

@@ -52,3 +52,7 @@ backups/
 
 # local development database (npm run dev:db)
 /.localdb/
+
+# test output (screenshots, PDFs, logs) and the test databases
+/test-output/
+/.localdb-*/

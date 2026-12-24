@@ -1,7 +1,8 @@
 # Running Alterique in the shop
 
 Everything here assumes the agreed setup: **MongoDB Atlas** for the database, the
-app **hosted over HTTPS**, and the shop laptop acting only as a browser.
+app **hosted over HTTPS** (Vercel, London), and the till PC acting only as a browser
+plus the print agent. Setting up the shop itself is in `GO-LIVE.md`.
 
 ---
 
@@ -60,7 +61,7 @@ Paste the printed `STAFF_PASSWORD_HASH=...` line in, and **delete any
 `STAFF_PASSWORD` line**. The plaintext password is then stored nowhere.
 
 > Changing `STAFF_PASSWORD_HASH` *or* `AUTH_SECRET` signs every till out
-> immediately. That is the kill switch if a laptop is lost or someone leaves.
+> immediately. That is the kill switch if a till PC is lost or someone leaves.
 
 ---
 
@@ -79,7 +80,7 @@ Paste the printed `STAFF_PASSWORD_HASH=...` line in, and **delete any
 - Security headers (CSP, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy,
   Permissions-Policy, HSTS in production) are set in `next.config.mjs`.
 
-### If a laptop is lost or stolen
+### If a till PC or laptop is lost or stolen
 
 1. Change `AUTH_SECRET` **and** `STAFF_PASSWORD_HASH`.
 2. Redeploy / restart.
@@ -113,7 +114,7 @@ archive that restores into a subtly broken database.
 
 No `mongodump` binary is needed.
 
-**Keep a copy off the machine.** A backup sitting only on the laptop does not
+**Keep a copy off the machine.** A backup sitting only on one computer does not
 survive theft, drive failure, or ransomware. Copy `backups/` to an external
 drive or cloud folder on a schedule.
 
@@ -165,9 +166,10 @@ when it was taken. This is what makes the daily report match the drawer:
 
 ### Printing and saving reports
 
-- **Daily**: *Print daily report* sends an 80mm slip to the thermal printer, through
-  the same queue as receipts. *Preview* shows it on screen, with a browser-print fallback.
-- **Weekly / monthly**: *Save as PDF* downloads an A4 report. The letterhead comes from Settings.
+- **Daily**: *Print daily report* prints it on the roll printer, through the same
+  queue as receipts. *Print A4* prints it on the laser printer. *Preview* shows the roll version.
+- **Weekly / monthly**: *Print A4* prints on the laser printer; *Save as PDF* downloads it.
+  The letterhead comes from Settings.
 
 ### Safe against double clicks and dropped wifi
 
@@ -235,36 +237,63 @@ open / off, printer agent not running, receipts failed (with **Retry printing**)
 **network dropped** (this till lost its connection — check the wifi), or the shop
 system not answering. It turns green ("Connection is back") when it recovers.
 
-## 5. The 80mm thermal printer
+## 5. Printers
 
-Staff click **Print** and it prints. No dialog, no Chrome settings, no browser
-involvement at all.
+The shop has two printers:
 
-### How it works
+| Printer | What it prints | How |
+|---|---|---|
+| **Bixolon SRP-275III** roll printer (impact, 76mm plain paper, cutter), wired network | Customer receipt and shop copy (by themselves on *Take order*), garment tags (on the button), the daily report | Server renders ESC/POS → queue → print agent on the till PC → printer |
+| **Brother HL-L2445DW** laser printer, shop Wi-Fi, the Windows **default printer** | Lost receipts reprinted on A5 or A4, weekly and monthly reports on A4 (and the daily report on A4 if wanted) | The browser, with no print window (`--kiosk-printing`) |
+
+If the laser printer is off or jammed, Windows holds the page in its queue and
+the till carries on as normal. Taking orders never depends on it.
+
+### How the roll printer works
 
 ```
-  till (browser)                hosted app                 shop laptop
-  ──────────────                ──────────                 ───────────
-  click Print  ──POST job──▶  PrintJob queued
+  till (browser)                hosted app                 till PC
+  ──────────────                ──────────                 ───────
+  Take order   ──POST order──▶  order + payment + receipt job
+                                written together (one transaction)
                                     ▲                      print agent
                                     └──────poll────────────  (node)
                                    returns ESC/POS bytes         │
                                                                  ▼
-                                                          thermal printer
+                                                    Bixolon SRP-275III (port 9100)
 ```
 
 **Why an agent is needed.** The app is hosted in a datacentre; the printer is on
 a cable in the shop. There is no route from one to the other. A small program on
-the shop laptop bridges that gap by pulling work from the queue.
+the till PC bridges that gap by pulling work from the queue.
 
-A queue rather than a direct call also means a receipt survives a paper jam, a
-closed browser, or the laptop rebooting mid-order. Nothing is silently lost.
+- The two receipts are queued **by the server in the same write as the order**,
+  keyed on the order number, so a double tap, a retry after the wifi drops, or two
+  tills cannot print them twice, and an order that did not save never prints.
+- *Print garment tags* sends one job per tap, with its own id: a double tap prints
+  the tags once.
+- The **server** renders the bytes (`src/lib/escpos.js`); the agent only copies
+  them to the printer. Changing the receipt layout never means reinstalling anything.
 
-The **server** renders the receipt into ESC/POS bytes; the agent only writes
-bytes to the printer. Changing the receipt layout therefore never means
-reinstalling anything in the shop.
+**The paper is 76mm and the printer uses font B (7x9): 40 characters a line.**
+Every job starts by selecting font B and code page 437 (for £). Big text uses
+`ESC !` (this printer has no `GS !`), and there are no barcodes or QR codes. The
+test suite checks every byte against the commands in the Bixolon manual.
+
+**Paper out, cover open.** The agent asks the printer for its status before and
+during each job. If the roll ends half way through a receipt, the printer stops
+and the agent waits; staff see *Printer is OUT OF PAPER* with steps on every
+till; when the new roll is in, the printer finishes the same receipt. A receipt
+is only printed again if the printer was switched off part way, and then the
+whole job is reprinted (better a duplicate than a missing receipt).
+
+**Ribbon.** It is an impact printer: the print gets faint as the ribbon wears.
+Keep a spare ribbon (Bixolon ribbon for the SRP-275) in the drawer.
 
 ### Setting it up
+
+The one-click installer (`install-till.bat`, see `GO-LIVE.md`) does all of this
+on the till PC. By hand:
 
 **1. Generate a shared token** and put the *same* value in both places:
 
@@ -272,14 +301,12 @@ reinstalling anything in the shop.
 openssl rand -hex 32
 ```
 
-- server environment: `PRINT_AGENT_TOKEN=...`
-- shop laptop: `agent/.env.agent` → `PRINT_AGENT_TOKEN=...`
+- server environment (Vercel): `PRINT_AGENT_TOKEN=...`
+- till PC: `agent/.env.agent` → `PRINT_AGENT_TOKEN=...`
 
 Rotating this token revokes the agent **without** signing any till out.
 
-**2. Connect the printer by IP address.** The printer must be on the shop
-network (Ethernet cable or WiFi model) — USB is no longer supported, because a
-network printer can report *why* it is not printing.
+**2. Give the roll printer a fixed IP address.**
 
 1. Find its IP: switch the printer **off**, hold **FEED**, switch it **on**. It
    prints a settings page with its IP address.
@@ -287,74 +314,47 @@ network printer can report *why* it is not printing.
    Otherwise the address can change after a power cut and printing stops.
 3. In `agent/.env.agent`: `PRINTER_IP=192.168.1.50` and `PRINTER_PORT=9100`.
 
-The agent asks the printer for its status before each job (paper, cover,
-errors) and only sends receipts while it is ready, so a receipt sent while the
-paper is out simply waits and prints once the roll is changed.
+Do the same for the Brother (fixed IP in the router), so Windows always finds it.
 
-**3. Copy the config and start the agent** on the shop laptop:
+**3. Start the agent** on the till PC: `install-till.bat` sets it to start with
+Windows, minimised. By hand: `node agent/print-agent.mjs`. It needs nothing but
+Node: no npm install, no native modules.
 
-```bash
-cp agent/.env.agent.example agent/.env.agent    # then edit it
-node agent/print-agent.mjs
-```
-
-It needs nothing but Node — no npm install, no native modules.
-
-**4. Prove it works.** Open **Settings** in the app. The Thermal printer panel
-shows whether the agent is online, and **Print a test page** sends a real job.
-
-### Keeping the agent running
-
-The agent must be running whenever the shop is open. Simplest: put a shortcut
-to `agent\start-printer-agent.bat` in the Startup folder (Win+R → `shell:startup`).
-It restarts the agent if it ever stops. Or use Task Scheduler:
-
-```
-Program:   C:\Program Files
-odejs
-ode.exe
-Arguments: agent\print-agent.mjs
-Start in:  C:\path	olterique-app
-Trigger:   At log on
-```
-
-Tick **Restart the task if it fails**, every 1 minute.
+**4. Prove it works.** Open **Settings** in the app. The roll printer panel shows
+whether the agent is online, and **Print a test page** prints a 40-character ruler
+and the big and bold text samples. The ruler must fit the paper exactly.
 
 ### When something goes wrong
 
-The Settings page is the first place to look.
+The Settings page is the first place to look. The same warnings show in a red bar
+on every till page, with steps.
 
 | What you see | What it means |
 |---|---|
-| "Agent never seen" | The agent has never run. Start it |
-| "Agent offline · last seen …" | It has stopped, or the laptop is offline. Restart it. The agent checks in every couple of seconds even with nothing to print, so this is never a false alarm from a quiet spell |
-| "N jobs failed" | Printer off, out of paper, or jammed. Fix it, then **Retry failed** |
-| Printer chip: Out of paper / Cover open / Not answering | Shown on Settings and in the staff bar, with steps. The agent window shows the same steps in a box |
-| Jobs waiting, agent online | Printer is reachable but slow — check for a jam |
+| "Agent never seen" | The agent has never run. Start it (restart the till PC) |
+| "Agent offline · last seen …" | It has stopped, or the till PC is off or offline. Restart the till PC. The agent checks in every couple of seconds, so this is never a false alarm from a quiet spell |
+| "N jobs failed" | Fix the printer, then **Retry failed** |
+| Out of paper / Cover open / Not answering | Steps are shown on screen; waiting receipts print by themselves once fixed |
+| Jobs waiting, agent online | Printer reachable but slow. Check for a jam |
 
 A failed job is **not** lost. Clear the fault and press **Retry failed** in
 Settings; the receipt prints without re-taking the order.
 
-### Fallback if the agent is down
+### Lost receipts and A4 reports (laser printer)
 
-Every order can still be printed through the browser:
-
-```
-/print/A-10001?copies=customer,shop,tags
-```
-
-That page previews the slip at 80mm and has a **Print via browser** button
-(this is also how to check the letterhead after editing Settings). It does not
-open a dialog on its own; add `&autoprint=1` if you want it to.
-
-For browser printing to look right, set Chrome's margins to **None**, scale to
-**100%**, and turn **headers and footers off**.
+- **Orders** list or the **customer page** → **Print** → **Print A5** or **Print A4**.
+  The page sets its own paper size and margins, so there is nothing to choose in a
+  print window (there is none on the till).
+- **Reports** → Weekly or Monthly → **Print A4** (or **Save as PDF**). Daily has
+  **Print daily report** (roll) and **Print A4**.
+- `/print/A-10001` is a preview of a receipt as A5 or A4, customer or shop copy.
+  It opens in the same tab and has a **Back** button.
 
 ### Cash drawer
 
 If a cash drawer is wired to the printer, `escpos.js` already has the standard
-kick command (`Receipt.kick()`). It is not called yet — say the word and it can
-fire on cash payments.
+kick command (`Receipt.kick()`). It is not called yet. Ask if you want it to
+open on cash payments.
 
 ## 6. Day-to-day admin
 
@@ -424,11 +424,11 @@ These are known gaps, not oversights:
 
 - **Email needs SMTP settings.** Until `SMTP_*` are set, emailed receipts are
   refused with a clear message and alerts only go to the server log.
-- **Not yet run against a real printer.** The whole path has been tested end to
-  end against a simulated 80mm printer — the ESC/POS output was captured and
-  decoded, and column alignment, the `£` symbol, bold/double-height, cuts, the
-  offline-failure path and the retry-recovery path all behave. But only real
-  hardware proves the physical alignment. Print a test page from Settings first.
+- **Not yet run against the real printers.** `npm test` runs the whole path
+  against a simulated SRP-275III on port 9100: every byte is checked against the
+  Bixolon manual's command list, no line is over 40 characters, and paper-out,
+  agent-stopped and database-down are exercised. Only the real printer proves the
+  physical alignment: follow the shop checks in `GO-LIVE.md`.
 - **No per-staff logins.** One shared password means the system cannot tell you
   *who* took an order. That is CLAUDE.md next-step 7.
 - **Garment photos** are not implemented; the button is a placeholder.

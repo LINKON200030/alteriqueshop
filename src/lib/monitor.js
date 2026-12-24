@@ -32,7 +32,7 @@ export async function runChecks() {
     if (shopOpen) {
       const mins = Math.round((now - new Date(agent.lastSeen).getTime()) / 60000);
       await raiseAlert("agent-offline", "Printer agent is not running", [
-        `The print agent on the shop laptop ("${agent._id}") last checked in ${mins} minutes ago.`,
+        `The print agent on the till PC ("${agent._id}") last checked in ${mins} minutes ago.`,
         "Receipts are queuing and will NOT print until it is running again.",
         "",
         "What staff should do:",

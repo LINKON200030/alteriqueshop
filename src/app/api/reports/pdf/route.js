@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 // GET /api/reports/pdf?period=weekly|monthly&date=YYYY-MM-DD — A4 PDF download.
-// The daily report goes to the thermal printer instead (POST /api/print-jobs).
+// The daily report goes to the roll printer instead (POST /api/print-jobs).
 export const GET = route(async (req) => {
   const { period, date } = reportQuery(req.nextUrl.searchParams);
-  if (period === "daily") throw new HttpError(400, "The daily report prints on the thermal printer");
+  if (period === "daily") throw new HttpError(400, "The daily report prints on the roll printer");
   const report = await buildReport(period, date);
   const pdf = await renderReportPdf({ report, shop: await getSettings() });
 

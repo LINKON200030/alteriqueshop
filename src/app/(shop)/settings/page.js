@@ -177,7 +177,7 @@ export default function SettingsPage() {
 
           <div className="card">
             <div className="between">
-              <span className="lbl">Thermal printer</span>
+              <span className="lbl">Roll printer (receipts, tags, daily report)</span>
               <PrinterStatus p={printer} />
             </div>
             <div className="small">

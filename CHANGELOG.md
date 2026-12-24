@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-24 — Ready for the shop (go-live)
+
+- **Roll printer is now the Bixolon SRP-275III** (impact, 76mm plain paper): 40 characters a
+  line in font B, big text with ESC ! (it has no GS !), shortened names and long tag lists
+  fit the paper, no barcodes. Every byte is checked against the Bixolon manual in `npm test`.
+- **Take order prints the customer receipt and then the shop copy by itself.** They are queued
+  with the order in one write, so a double tap or retry never prints twice. Garment tags print
+  only from the *Print garment tags* button, once per tap.
+- **Lost receipts reprint on the laser printer as A5 or A4** from the order list or customer
+  page; weekly and monthly reports print on A4 with proper margins. No print window.
+- Nothing opens a new tab (WhatsApp opens the app); every button staff tap is at least 44px.
+- Order numbers no longer skip when the same order is sent twice at once.
+- The print agent waits through a paper-out and finishes the same receipt; staff see steps.
+- `vercel.json` (London region, watchdog every 2 minutes); fault emails are sent with `after()`.
+- `install-till.bat` / `uninstall-till.bat` set up the till PC in one go. See `GO-LIVE.md`.
+- `npm test`: money to the penny, 200 orders from 3 tills, outages, backup/restore, sign-in,
+  screenshots and PDFs.
+
 ## 2026-12-21 — Website managed from the shop system
 
 - New **Website** page: quote requests with photos and status, contact messages,

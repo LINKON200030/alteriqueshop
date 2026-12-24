@@ -1,5 +1,5 @@
 // The receipt as plain text (WhatsApp / text message) and as HTML (email).
-// Safe to import in the browser. The thermal printer layout lives in escpos.js.
+// Safe to import in the browser. The roll printer layout lives in escpos.js.
 
 import { gbp } from "@/lib/money";
 import { fmtDate, fmtDateTime } from "@/lib/dates";

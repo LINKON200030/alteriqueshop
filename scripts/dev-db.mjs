@@ -11,7 +11,8 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 const port = Number(process.env.DEV_DB_PORT || 27027);
-const dbPath = resolve(".localdb");
+// DEV_DB_PATH lets the test suite (npm test) run its own copy without touching yours.
+const dbPath = resolve(process.env.DEV_DB_PATH || ".localdb");
 mkdirSync(dbPath, { recursive: true });
 
 const rs = await MongoMemoryReplSet.create({

@@ -15,7 +15,7 @@ export function ContactLinks({ name, phone, email }) {
   return (
     <>
       {phone && <a className="btn sm" href={`tel:+${normalisePhone(phone)}`}>Call {displayPhone(normalisePhone(phone))}</a>}
-      {phone && <a className="btn sm" href={whatsappLink(phone, `Hello ${name}, thank you for contacting Alterique. `)} target="_blank" rel="noreferrer">WhatsApp</a>}
+      {phone && <a className="btn sm" href={whatsappLink(phone, `Hello ${name}, thank you for contacting Alterique. `)}>WhatsApp</a>}
       {email && <a className="btn sm" href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent("Your enquiry to Alterique")}`}>Email {email}</a>}
     </>
   );
@@ -28,6 +28,7 @@ export default function QuotesTab() {
   const [adding, setAdding] = useState(null); // the quote whose sender is being saved as a customer
   const [saved, setSaved] = useState({}); // quote id -> the customer it was saved as
   const [busy, setBusy] = useState("");
+  const [viewing, setViewing] = useState(null); // photo shown full size, in the page (no new tab on the till)
 
   if (!data) return <Loading error={error} reload={reload} />;
 
@@ -77,10 +78,10 @@ export default function QuotesTab() {
           {q.photoUrls?.length > 0 && (
             <div className="row">
               {q.photoUrls.map((u, i) => (
-                <a key={i} href={u} target="_blank" rel="noreferrer" className="site-thumb">
+                <button key={i} type="button" className="site-thumb" onClick={() => setViewing({ src: u, alt: `Photo ${i + 1} from ${q.name}` })}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={u} alt={`Photo ${i + 1} from ${q.name}`} loading="lazy" />
-                </a>
+                </button>
               ))}
             </div>
           )}
@@ -103,6 +104,15 @@ export default function QuotesTab() {
             toast(existing ? `Already a customer: ${c.customerNo}` : `Saved as ${c.customerNo}`);
           }}
         />
+      )}
+      {viewing && (
+        <div className="modal-back" onClick={() => setViewing(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label={viewing.alt} style={{ maxWidth: 900 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={viewing.src} alt={viewing.alt} style={{ width: "100%", maxHeight: "70vh", objectFit: "contain" }} />
+            <div className="row" style={{ justifyContent: "flex-end" }}><button type="button" className="btn dark" onClick={() => setViewing(null)}>Close</button></div>
+          </div>
+        </div>
       )}
     </>
   );

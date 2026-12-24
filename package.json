@@ -12,7 +12,9 @@
     "backup": "node --env-file=.env.local scripts/backup.mjs",
     "restore": "node --env-file=.env.local scripts/restore.mjs",
     "backfill-payments": "node --env-file=.env.local scripts/backfill-payments.mjs",
-    "ensure-indexes": "node --env-file=.env.local scripts/ensure-indexes.mjs"
+    "ensure-indexes": "node --env-file=.env.local scripts/ensure-indexes.mjs",
+    "test": "next build && node --import ./test/helpers/loader.mjs --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "test:quick": "node --import ./test/helpers/loader.mjs --test --test-concurrency=1 \"test/*.test.mjs\""
   },
   "dependencies": {
     "mongoose": "^8.24.15",
@@ -25,6 +27,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "mongodb-memory-server": "^10.4.3",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "^4"
   }
 }

@@ -3,7 +3,7 @@ import Order from "@/models/Order";
 import Payment from "@/models/Payment";
 import { periodRange } from "@/lib/dates";
 
-// The figures behind every sales report. The screen, the thermal slip and the
+// The figures behind every sales report. The screen, the roll slip, the A4 print and the
 // PDF all use this one function, so they can never disagree.
 
 // Only a real YYYY-MM-DD counts. Returns null for anything else.

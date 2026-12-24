@@ -25,22 +25,39 @@ export const GET = route(async () => {
   return NextResponse.json({ jobs, waiting, failed, agentLastSeen: agent?.lastSeen || null, agentName: agent?._id || null, printerState: agent?.printerState || null, printerAddress: agent?.printerAddress || null });
 });
 
-// POST /api/print-jobs — queue a print. Body: { orderNo, copies[] }, { kind: "test" }
-// or { kind: "report", date: "YYYY-MM-DD" } for the daily sales report.
+// One tap on a till = one job, however many times the request arrives. The till
+// sends a fresh requestRef per tap; a double tap or a retry after a dropped
+// connection sends the same one and gets the job that already exists.
+async function createOnce(doc, requestRef) {
+  const key = typeof requestRef === "string" && /^[\w-]{8,64}$/.test(requestRef) ? `req:${requestRef}` : undefined;
+  if (!key) return { job: await PrintJob.create(doc), repeated: false };
+  try {
+    return { job: await PrintJob.create({ ...doc, key }), repeated: false };
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+    const job = await PrintJob.findOne({ key }).lean();
+    if (!job) throw err;
+    return { job, repeated: true };
+  }
+}
+
+// POST /api/print-jobs — queue a print on the roll printer. Body: { orderNo, copies[], requestRef },
+// { kind: "test" } or { kind: "report", date: "YYYY-MM-DD" } for the daily sales report.
+// The two receipts of a new order are NOT queued here: POST /api/orders queues them.
 export const POST = route(async (req) => {
   await connectDB();
   const body = await req.json().catch(() => ({}));
 
   if (body.kind === "test") {
-    const job = await PrintJob.create({ orderNo: "TEST", copies: [], kind: "test" });
-    return NextResponse.json(job, { status: 201 });
+    const { job, repeated } = await createOnce({ orderNo: "TEST", copies: [], kind: "test" }, body.requestRef);
+    return NextResponse.json({ ...(job.toObject?.() || job), repeated }, { status: repeated ? 200 : 201 });
   }
 
   if (body.kind === "report") {
     const date = validDate(body.date);
     if (!date) return NextResponse.json({ error: "Choose a date for the report" }, { status: 400 });
-    const job = await PrintJob.create({ orderNo: `Report ${date}`, copies: [], kind: "report", reportDate: date });
-    return NextResponse.json(job, { status: 201 });
+    const { job, repeated } = await createOnce({ orderNo: `Report ${date}`, copies: [], kind: "report", reportDate: date }, body.requestRef);
+    return NextResponse.json({ ...(job.toObject?.() || job), repeated }, { status: repeated ? 200 : 201 });
   }
 
   const orderNo = String(body.orderNo || "").trim();
@@ -54,6 +71,8 @@ export const POST = route(async (req) => {
   const copies = (Array.isArray(body.copies) ? body.copies : []).filter((c) => VALID_COPIES.includes(c));
   if (!copies.length) return NextResponse.json({ error: "Choose at least one copy to print" }, { status: 400 });
 
-  const job = await PrintJob.create({ orderNo, copies, kind: "order" });
-  return NextResponse.json(job, { status: 201 });
+  // Always printed in the same order: customer copy, shop copy, tags.
+  copies.sort((a, b) => VALID_COPIES.indexOf(a) - VALID_COPIES.indexOf(b));
+  const { job, repeated } = await createOnce({ orderNo, copies: [...new Set(copies)], kind: "order" }, body.requestRef);
+  return NextResponse.json({ ...(job.toObject?.() || job), repeated }, { status: repeated ? 200 : 201 });
 });

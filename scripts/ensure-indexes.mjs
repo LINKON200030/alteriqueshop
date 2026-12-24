@@ -67,6 +67,9 @@ await ensure("orders", { status: 1, readyBy: 1, createdAt: -1 });
 await ensure("orders", { status: 1, collectedAt: -1 });
 await ensure("orders", { collectedAt: 1 }, { sparse: true });
 await ensure("orders", { paymentStatus: 1 });
+// One print job per order's receipts and per tap of a print button (no double prints).
+await ensure("printjobs", { key: 1 }, { name: "key_unique", unique: true, sparse: true });
+await ensure("printjobs", { status: 1, createdAt: 1 });
 await ensure("printjobs", { printedAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60, partialFilterExpression: { status: "done" } });
 
 // The old non-unique phone index is replaced by phone_unique.

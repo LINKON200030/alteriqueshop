@@ -22,24 +22,34 @@ Next.js 15 (App Router, JavaScript) · Tailwind CSS 4 · MongoDB (Mongoose).
   card / cash / pay on collection with a deposit.
 - **One customer number for life** — adding a customer whose phone is already saved
   returns the existing customer and their C-number instead of making a new one.
-- **Printing** — after "Take order" a popup lets you choose: customer copy, shop copy,
-  garment tags (one numbered tag per garment). Opens `/print/A-10001` formatted for an
-  80mm thermal printer.
+- **Printing** — "Take order" prints the customer receipt, then the shop copy, on the
+  Bixolon SRP-275III roll printer (76mm, impact) through the print agent. Garment tags
+  (one numbered tag per garment) print when staff tap *Print garment tags*. Lost
+  receipts reprint on the laser printer as A5 or A4 from the order list or customer page.
 - **Orders** (`/orders`) — filter by status, search, move jobs through
   Received → In progress → Ready → Collected, WhatsApp "ready to collect" message
   (opens WhatsApp with the text filled in), takes the balance on collection.
 - **Customers** (`/customers`) — live search, full profile, edit details, full order
   history with items and values, lifetime totals.
 - **Reports** (`/reports`) — daily, weekly (Mon–Sun) and monthly, any date; sales,
-  discounts, VAT, by service type, money taken by payment type; print button.
+  discounts, VAT, by service type, money taken by payment type. Daily prints on the
+  roll printer; weekly and monthly print on A4.
 - **Retail partners** (`/partners`) — layout only, sample data. Logic comes later.
 - Staff sign-in protects every page and API.
 
-## Thermal printer setup
+## Printers and the till PC
 
-The print page uses `@page { size: 80mm auto; margin: 0 }`. In Chrome's print dialog
-pick the thermal printer, set margins to None, and tick "Background graphics" off.
-For no dialog at all, run Chrome with `--kiosk-printing` on the till computer.
+- Roll printer: Bixolon SRP-275III on the shop network, printed by `agent/print-agent.mjs`
+  (see `OPERATIONS.md` §5). Layout lives in `src/lib/escpos.js` (40 columns, font B).
+- Laser printer: Brother HL-L2445DW, the Windows default printer. The till runs Chrome with
+  `--kiosk-printing`, so there is no print window; each document sets its own A5/A4 page.
+- Setting up the shop PC: double-click `install-till.bat` once (see `GO-LIVE.md`).
+
+## Tests
+
+`npm test` builds the app and runs everything in `test/` against a local database
+copy, a fake mail server and a fake roll printer on port 9100. Screenshots and PDFs go
+to `test-output/`. `npm run test:quick` skips the build.
 
 ## Going live
 

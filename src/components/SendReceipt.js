@@ -49,8 +49,6 @@ export default function SendReceipt({ order, customer }) {
           className={"btn" + (phone ? "" : " disabled")}
           aria-disabled={!phone}
           href={phone ? whatsappLink(phone, text) : undefined}
-          target="_blank"
-          rel="noopener"
           onClick={(e) => (phone ? record("whatsapp") : e.preventDefault())}
         >
           WhatsApp

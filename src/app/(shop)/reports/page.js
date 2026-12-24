@@ -1,7 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { gbp, signedGbp } from "@/lib/money";
-import { api, download } from "@/lib/http";
+import { api, download, uid } from "@/lib/http";
+import { PrintSheet } from "@/components/PaperPrint";
+import ReportDoc from "@/components/ReportDoc";
 import { toast } from "@/components/Toaster";
 import { KIND_LABEL, METHOD_LABEL, PERIOD_LABEL, reportTitle } from "@/lib/reportText";
 
@@ -14,6 +17,11 @@ export default function Reports() {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [printingA4, setPrintingA4] = useState(false);
+  const [shop, setShop] = useState(null);
+  const tapRef = useRef(uid()); // one id per tap: a double tap prints the daily report once
+
+  useEffect(() => { api("/api/settings").then((res) => res.ok && setShop(res.data)); }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -26,10 +34,12 @@ export default function Reports() {
     return () => ctrl.abort();
   }, [period, date, attempt]);
 
-  // Daily goes to the thermal printer through the same queue as receipts.
+  // Daily goes to the roll printer through the same queue as receipts.
   async function printDaily() {
+    if (busy) return;
     setBusy(true);
-    const res = await api("/api/print-jobs", { method: "POST", body: { kind: "report", date } });
+    const res = await api("/api/print-jobs", { method: "POST", body: { kind: "report", date, requestRef: tapRef.current } });
+    if (res.ok) tapRef.current = uid();
     const status = res.ok ? await api("/api/status") : null;
     setBusy(false);
     if (!res.ok) return toast(res.error || "Could not send to the printer");
@@ -37,7 +47,12 @@ export default function Reports() {
     toast(problem ? `Report is queued but will NOT print yet: ${problem.title}` : "Daily report sent to the printer");
   }
 
-  // Weekly and monthly are saved as an A4 PDF.
+  // Weekly and monthly print on A4 on the laser printer (and can be saved as a PDF).
+  function printA4() {
+    if (printingA4) return;
+    setPrintingA4(true);
+    toast("Sent to the laser printer (A4)");
+  }
   async function savePdf() {
     setBusy(true);
     const res = await download(`/api/reports/pdf?period=${period}&date=${date}`);
@@ -61,15 +76,20 @@ export default function Reports() {
           <input id="rd" className="input" type="date" style={{ width: 170 }} value={date} onChange={(e) => setDate(e.target.value || today())} />
           {period === "daily" ? (
             <>
-              <a className="btn" href={`/print/report/${date}`} target="_blank" rel="noreferrer">Preview</a>
+              <Link className="btn" href={`/print/report/${date}`}>Preview</Link>
+              <button type="button" className="btn" onClick={printA4} disabled={printingA4 || !r}>Print A4</button>
               <button type="button" className="btn dark" onClick={printDaily} disabled={busy || !r}>{busy ? "Sending…" : "Print daily report"}</button>
             </>
           ) : (
-            <button type="button" className="btn dark" onClick={savePdf} disabled={busy || !r}>{busy ? "Preparing…" : "Save as PDF"}</button>
+            <>
+              <button type="button" className="btn" onClick={savePdf} disabled={busy || !r}>{busy ? "Preparing…" : "Save as PDF"}</button>
+              <button type="button" className="btn dark" onClick={printA4} disabled={printingA4 || !r}>{printingA4 ? "Printing…" : "Print A4"}</button>
+            </>
           )}
         </div>
       </header>
 
+      {printingA4 && r && <PrintSheet paper="A4" onDone={() => setPrintingA4(false)}><ReportDoc report={r} shop={shop} /></PrintSheet>}
       {!r && !error && <div className="small">Loading…</div>}
       {error && <div className="error">{error} <button type="button" className="btn sm" onClick={() => setAttempt((n) => n + 1)}>Try again</button></div>}
       {r && (
