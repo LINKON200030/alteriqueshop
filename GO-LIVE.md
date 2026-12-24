@@ -2,7 +2,8 @@
 
 This is the list for opening day: what to set up, what to check with the real
 printers and screen, what staff do when something fails, a one-week trial, and
-what the owner has to arrange. Technical background is in `OPERATIONS.md`.
+what the owner has to arrange. **Start with `SETUP.md`**: the whole set-up step by step,
+in order, with a one-page sheet for staff. Technical background is in `OPERATIONS.md`.
 
 ---
 

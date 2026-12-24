@@ -129,7 +129,8 @@ Retail partners page stays as a static layout until its logic is designed. Onlin
 `npm test` = build + everything in `test/` (local DB copy on its own port and folder, fake SMTP, fake SRP-275III
 on port 9100, the real print agent, Chrome via playwright-core for screenshots/PDFs in `test-output/`).
 Local: `npm run dev:db` (persistent replica set on port 27027, data in `.localdb/`) then `npm run dev`.
-`npm run build` must pass. Operations, security and backup/restore are documented in `OPERATIONS.md`. For a local DB without Atlas, `mongodb-memory-server` works for quick tests.
+`npm run build` must pass. Operations, security and backup/restore are documented in `OPERATIONS.md`;
+the full set-up in order (services, Vercel, website, printers, till PC, staff sheet) is `SETUP.md`. For a local DB without Atlas, `mongodb-memory-server` works for quick tests.
 Check money maths with a discount and a pay-on-collection order before shipping changes to orders or reports.
 For changes to orders/payments/customers, also fire the same request several times **concurrently** and
 check that only one order / payment / customer results. Test on a replica set (`MongoMemoryReplSet`) so
