@@ -72,7 +72,7 @@ export default function ReportDoc({ report: r, shop }) {
             <tbody>
               {!r.byPayment.length && <tr><td colSpan={2}>Nothing taken.</td></tr>}
               {r.byPayment.map((p) => <tr key={p._id}><td>{METHOD_LABEL[p._id] || p._id}</td><td className="num">{signedGbp(p.taken)}</td></tr>)}
-              <tr className="total"><td>Total in the drawer</td><td className="num">{signedGbp(s.taken)}</td></tr>
+              <tr className="total"><td>Total taken</td><td className="num">{signedGbp(s.taken)}</td></tr>
               {r.byPaymentKind.map((k) => <tr key={k._id} className="muted"><td>{KIND_LABEL[k._id] || k._id}</td><td className="num">{signedGbp(k.taken)}</td></tr>)}
             </tbody>
           </table>

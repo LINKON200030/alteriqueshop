@@ -151,6 +151,8 @@ test("daily report on the roll", () => {
   const text = slipText(slips[0]);
   assert.match(text, /TOTAL SALES\s+£12,111\.11/);
   assert.match(text, /TOTAL TAKEN\s+£11,987\.65/);
+  assert.match(text, /Cash\s+£2,100\.00/, "cash on its own line");
+  assert.doesNotMatch(text, /drawer/i);
   assert.match(text, /Refunds\s+-£112\.35/);
 });
 

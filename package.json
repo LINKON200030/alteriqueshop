@@ -17,6 +17,7 @@
     "test:quick": "node --import ./test/helpers/loader.mjs --test --test-concurrency=1 \"test/*.test.mjs\""
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "mongoose": "^8.24.15",
     "next": "15.5.29",
     "nodemailer": "^7.0.13",

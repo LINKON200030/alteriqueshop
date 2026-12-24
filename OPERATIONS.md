@@ -1,7 +1,9 @@
 # Running Alterique in the shop
 
-Everything here assumes the agreed setup: **MongoDB Atlas** for the database, the
-app **hosted over HTTPS** (Vercel, London), and the till PC acting only as a browser
+Everything here assumes the agreed setup: **MongoDB Atlas Flex** in Ireland (AWS
+eu-west-1) for the database, the app **hosted over HTTPS** on Vercel in Dublin (`dub1`,
+beside the database), email through **Brevo** SMTP, backups in a private **Cloudflare
+R2** bucket, and the till PC acting only as a browser
 plus the print agent. Setting up the shop itself is in `GO-LIVE.md`.
 
 ---
@@ -10,13 +12,17 @@ plus the print agent. Setting up the shop itself is in `GO-LIVE.md`.
 
 ### Database (Atlas)
 
-1. Create a cluster and a database called `alterique`.
+1. Create a **Flex** cluster in **Ireland (AWS eu-west-1)**, beside the Vercel
+   region `dub1`, and a database called `alterique`.
 2. Create a database user with **`readWrite` on `alterique` only** — not an admin
-   user. If the app's credentials ever leak, the damage is limited to this one
-   database.
-3. Under **Network Access**, add only your host's egress IPs. Do **not** leave
-   `0.0.0.0/0` in place.
-4. Turn on Atlas backups (see §3).
+   user — and a **long random password** (Atlas's *Autogenerate Secure Password*).
+   If the app's credentials ever leak, the damage is limited to this one database.
+3. **Network Access: allow access from anywhere (`0.0.0.0/0`).** Vercel's outgoing
+   addresses change all the time, and its fixed addresses (Static IPs) cost $100 a
+   month, which we do not use. The database is protected instead by that long random
+   password and by the user only being able to use the `alterique` database. If the
+   connection string ever leaks, change the user's password in Atlas and in Vercel.
+4. Backups: Flex's daily snapshot plus the 2-hourly R2 archives (see §3).
 5. After every deploy of a new version, and after any restore, run:
 
    ```bash
@@ -40,13 +46,14 @@ host's environment settings.
 | `STAFF_PASSWORD_HASH` | yes | Generate with `npm run hash-password` |
 | `AUTH_SECRET` | yes | `openssl rand -hex 32` |
 | `COOKIE_INSECURE` | no | **Only** for a local HTTP till. Never set this when hosted |
-| `BACKUP_DIR` | no | Defaults to `./backups` |
-| `BACKUP_KEEP` | no | Defaults to 14 archives |
+| `BACKUP_DIR` / `BACKUP_KEEP` | no | Manual `npm run backup` only: folder (`./backups`) and how many to keep (14) |
+| `R2_ACCOUNT_ID` `R2_BUCKET` `R2_ACCESS_KEY_ID` `R2_SECRET_ACCESS_KEY` | yes, hosted | The private Cloudflare R2 bucket for the automatic backups (§3) |
+| `BACKUP_KEEP_DAYS` | no | Days of R2 backups to keep. Default 30 |
 | `PRINT_AGENT_TOKEN` | yes, to print | Shared with the shop's print agent (§5) |
-| `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | for email | Emailed receipts and alerts (§4b). Gmail: app password, port 465 |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `MAIL_FROM` | for email | Emailed receipts and alerts (§4b). **Brevo**: `smtp-relay.brevo.com`, port `587` (STARTTLS), the Brevo SMTP login and an SMTP key. Brevo's **IP blocking for SMTP keys must be off** (Security → Authorised IPs), because Vercel's address changes; with it on, every email is refused |
 | `ALERT_EMAIL` | recommended | Who gets technical-fault emails. Comma-separate several |
 | `ALERT_HOURS` / `ALERT_DAYS` | no | Default `08:30-18:30`, `1-6` (Mon–Sat), UK time |
-| `MONITOR_IN_PROCESS` / `CRON_SECRET` | serverless only | Set `MONITOR_IN_PROCESS=0` and call `/api/cron/monitor` with `Bearer CRON_SECRET` |
+| `MONITOR_IN_PROCESS` / `CRON_SECRET` | serverless only | Set `MONITOR_IN_PROCESS=0`; Vercel Cron calls `/api/cron/monitor` and `/api/cron/backup` with `Bearer CRON_SECRET` |
 
 After every deploy or restore run `npm run ensure-indexes` (it also fills in the
 payment stage on orders made before it existed).
@@ -93,59 +100,86 @@ Every existing session stops working the moment that redeploy lands.
 
 **Two independent layers. Do not rely on only one.**
 
-### Layer 1 — Atlas snapshots
+### Layer 1: Atlas Flex's daily snapshot
 
-Turn on automated backups in Atlas. This covers the cluster being lost and
-supports point-in-time restore. It does **not** protect against someone with
-valid credentials deleting data, if the snapshot retention is short.
+The database is an Atlas **Flex** cluster in Ireland (AWS eu-west-1). Flex takes
+**one snapshot a day** by itself, which covers the cluster being lost. On its own
+that could lose up to a day of orders, and it does not protect against someone
+with valid credentials deleting data.
 
-### Layer 2 — your own archives
+### Layer 2: automatic archives in Cloudflare R2 (every 2 hours)
+
+Vercel Cron calls `GET /api/cron/backup` (with `Bearer CRON_SECRET`) **every hour**
+(`vercel.json`). The route (`src/app/api/cron/backup/route.js`) decides by UK shop
+hours (`ALERT_HOURS` / `ALERT_DAYS`, the same ones the alerts use) whether a backup
+is due (`src/lib/backupSchedule.js`):
+
+- **while the shop is open:** when the last good backup is 2 hours old;
+- **after closing:** once, so the day's last orders are saved; then nothing more until
+  the shop opens again (closed days add no copies).
+
+Each backup is one gzipped Extended JSON archive of **every collection**, written
+server-side on Vercel to the **private** R2 bucket as
+`backups/alterique-YYYY-MM-DD-HHMM.json.gz` (UTC). It is the same format as
+`npm run backup`, so `npm run restore` reads it. Archives older than
+`BACKUP_KEEP_DAYS` (default **30**) are deleted after each upload; anything outside
+`backups/` in the bucket is never touched.
+
+- **Failure:** the owner (`ALERT_EMAIL`) gets one email "Backup FAILED" with the reason
+  and the last good backup, a reminder every 2 hours while it lasts, and "Resolved"
+  when one works again. The hourly call retries by itself.
+- **Two calls at once** (a manual run during the cron): a 10-minute lock in the
+  `backupstates` collection lets only one run.
+- **Run one now:** Vercel → Settings → Cron Jobs → `/api/cron/backup` → Run (the first
+  one ever always runs), or call it with `?force=1` and the bearer secret.
+- The state (last good backup, last error) is in the `backupstates` collection.
+
+**The database password is never on the shop PC.** The backup runs on Vercel, which
+already has `MONGODB_URI`; the R2 keys are only in Vercel too. The till PC only has
+the print agent's token.
+
+Settings (Vercel): `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY` (an R2 API token with *Object Read & Write* on that one
+bucket), `BACKUP_KEEP_DAYS`. Setup steps: GO-LIVE.md, "Backups (Cloudflare R2)".
+
+### A manual archive (owner's computer)
 
 ```bash
 npm run backup
 ```
 
-Writes a single compressed, dated archive of **every collection** to
-`BACKUP_DIR` (default `./backups`), and prunes to the newest `BACKUP_KEEP`.
+Writes the same archive to `BACKUP_DIR` (default `./backups`) and keeps the newest
+`BACKUP_KEEP`. Useful before a risky change. It needs `MONGODB_URI` in `.env.local`,
+so run it on the owner's computer, **never the till PC**, and delete `.env.local`
+afterwards.
 
-It uses Extended JSON, so `ObjectId`s and `Date`s round-trip exactly. A naive
-`JSON.stringify` backup would silently turn these into strings and produce an
-archive that restores into a subtly broken database.
-
-No `mongodump` binary is needed.
-
-**Keep a copy off the machine.** A backup sitting only on one computer does not
-survive theft, drive failure, or ransomware. Copy `backups/` to an external
-drive or cloud folder on a schedule.
-
-### Scheduling it (Windows Task Scheduler)
-
-Daily at 19:00, after the shop closes:
-
-```
-Program:   C:\Program Files\nodejs\npm.cmd
-Arguments: run backup
-Start in:  C:\path\to\alterique-app
-```
-
-Tick **Run whether user is logged on or not**.
+It uses Extended JSON, so `ObjectId`s and `Date`s round-trip exactly. No `mongodump`
+binary is needed.
 
 ### Restoring
 
+1. Cloudflare → R2 → the bucket → `backups/` → pick the archive → **Download**.
+2. On the owner's computer, put the target's connection string in `.env.local`
+   (`MONGODB_URI=…`): a new, empty database to check a backup, the live one only to recover.
+3. Then:
+
 ```bash
-npm run restore -- --list                         # what have I got?
-npm run restore -- backups/alterique-....json.gz --dry-run   # what would change?
-npm run restore -- backups/alterique-....json.gz --yes       # do it
+npm run restore -- --list                                    # archives in ./backups
+npm run restore -- C:\Downloads\alterique-....json.gz --dry-run   # what would change?
+npm run restore -- C:\Downloads\alterique-....json.gz --yes       # do it
+npm run ensure-indexes
 ```
 
 Restore **replaces** the collections in the archive. It refuses to run without
 `--yes`, and `--dry-run` prints a before/after document count per collection.
+Delete `.env.local` afterwards.
 
-> **Test your restore.** An untested backup is a guess. Restore into a scratch
-> database once, confirm the order count, and you will know it works before the
-> day you need it. This project's restore path has been exercised end to end: a
-> deliberate wipe of all orders and customers was fully recovered, with
-> `ObjectId` and `Date` types intact.
+> **Test your restore.** An untested backup is a guess. `npm test`
+> (`test/backup.test.mjs`) takes a backup through the cron route into a fake R2
+> bucket, then restores that exact object into an empty database and checks every
+> collection's count and that the payments are identical. Do it once for real
+> before the trial week: restore the latest R2 archive into a new, empty Atlas
+> database and compare the counts with the shop's Orders and Customers pages.
 
 ---
 
@@ -158,8 +192,10 @@ when it was taken. This is what makes the daily report match the drawer:
   (the till asks Cash or Card next to the deposit box).
 - A **balance** settled at collection is recorded on **that** day, not the day
   the order was written.
-- The report's "Total in the drawer" is the sum of payments **in the period**,
-  split by method and by kind.
+- The report's **Total taken** is the sum of payments **in the period** (card and
+  cash together), split by method and by kind. **Card** and **Cash** are always on
+  their own lines: count the cash drawer against **Cash**, and the card machine's
+  end-of-day total against **Card**.
 - "Still owed" is a separate figure about orders, not cash.
 - Taking a balance at collection asks **Paid cash / Paid card**, so card
   balances are not counted as cash in the drawer.
@@ -243,7 +279,7 @@ The shop has two printers:
 
 | Printer | What it prints | How |
 |---|---|---|
-| **Bixolon SRP-275III** roll printer (impact, 76mm plain paper, cutter), wired network | Customer receipt and shop copy (by themselves on *Take order*), garment tags (on the button), the daily report | Server renders ESC/POS → queue → print agent on the till PC → printer |
+| **Bixolon SRP-275III** roll printer (impact, 76mm **wet-strength** paper, cutter), wired network | Customer receipt and shop copy (by themselves on *Take order*), garment tags (on the button), the daily report | Server renders ESC/POS → queue → print agent on the till PC → printer |
 | **Brother HL-L2445DW** laser printer, shop Wi-Fi, the Windows **default printer** | Lost receipts reprinted on A5 or A4, weekly and monthly reports on A4 (and the daily report on A4 if wanted) | The browser, with no print window (`--kiosk-printing`) |
 
 If the laser printer is off or jammed, Windows holds the page in its queue and
@@ -286,6 +322,13 @@ and the agent waits; staff see *Printer is OUT OF PAPER* with steps on every
 till; when the new roll is in, the printer finishes the same receipt. A receipt
 is only printed again if the printer was switched off part way, and then the
 whole job is reprinted (better a duplicate than a missing receipt).
+
+**Paper: 76mm wet-strength rolls only, never plain paper.** Receipts and garment
+tags come off the same roll, and the tags go through dry cleaning and wet cleaning
+pinned to the garment. A plain-paper tag falls apart and the garment loses its
+number. Thermal paper does not print at all (this is an impact printer). The paper
+warnings on the till, in Settings, in the print agent's window and in the fault
+emails all say this (`src/lib/printerHelp.js`, `agent/print-agent.mjs`).
 
 **Ribbon.** It is an impact printer: the print gets faint as the ribbon wears.
 Keep a spare ribbon (Bixolon ribbon for the SRP-275) in the drawer.

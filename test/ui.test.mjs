@@ -252,6 +252,10 @@ test("customers, customer page and reprint from there", async () => {
 test("reports: daily on the roll, weekly and monthly on A4", async () => {
   await go("/reports");
   await shot("12-reports-daily");
+  const moneyText = await page.textContent("body");
+  assert.doesNotMatch(moneyText, /in the drawer/i, "no 'Total in the drawer' label");
+  assert.match(moneyText, /Total taken/);
+  assert.match(moneyText, /Cash\s*£/);
   const before = printer.slips.length;
   await page.click("button:has-text('Print daily report')");
   for (let i = 0; i < 60 && printer.slips.length < before + 1; i++) await sleep(250);

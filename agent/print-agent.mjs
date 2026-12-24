@@ -74,8 +74,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const HELP = {
   ok: ["Printer ready"],
   ok_unverified: ["Printer connected (it does not report paper/cover status)"],
-  paper_low: ["Paper nearly finished", "Have a new 76mm plain-paper roll ready."],
-  paper_out: ["OUT OF PAPER", "Open the cover, put in a new 76mm plain-paper roll, close the cover firmly."],
+  paper_low: ["Paper nearly finished", "Have a new 76mm WET-STRENGTH roll ready (never plain paper)."],
+  paper_out: ["OUT OF PAPER", "Open the cover, put in a new 76mm WET-STRENGTH roll (never plain paper), close the cover firmly."],
   cover_open: ["COVER OPEN", "Close the printer cover firmly until it clicks."],
   cutter_error: ["PAPER JAM", "Switch the printer OFF, open the cover, remove jammed paper, close it, switch ON."],
   error: ["PRINTER FAULT", "Switch the printer OFF, wait 10 seconds, switch it back ON."],

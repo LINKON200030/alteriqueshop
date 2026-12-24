@@ -1,6 +1,10 @@
 // What each problem with the ROLL printer (Bixolon SRP-275III, an impact printer
-// on 76mm plain paper, on the shop network) means, in words for counter staff,
+// on 76mm WET-STRENGTH paper, on the shop network) means, in words for counter staff,
 // and what to do.
+//
+// Receipts and garment tags share ONE roll, and the tags go through cleaning
+// with the garment, so the roll must be 76mm wet-strength paper. Plain paper
+// tags fall apart in the wash and the garment loses its number.
 // Shared by the warning banner on every page, the Settings page, the print
 // agent's console window, and the fault emails. Safe to import in the browser.
 //
@@ -14,14 +18,14 @@ export const PRINTER_HELP = {
   paper_low: {
     severity: "warn",
     title: "Printer paper is nearly finished",
-    steps: ["Have a new 76mm roll ready (plain paper, not thermal).", "Swap it at the next quiet moment — receipts still print for now."],
+    steps: ["Have a new 76mm WET-STRENGTH roll ready (never plain paper, never thermal).", "Swap it at the next quiet moment — receipts still print for now."],
   },
   paper_out: {
     severity: "error",
     title: "Printer is OUT OF PAPER",
     steps: [
       "Open the printer cover.",
-      "Put in a new 76mm roll of plain paper (not thermal), paper coming off the BOTTOM of the roll toward you.",
+      "Put in a new 76mm WET-STRENGTH roll (never plain paper: the garment tags go through cleaning), paper coming off the BOTTOM of the roll toward you.",
       "Feed the end through as shown inside the cover, pull a little out, and close the cover firmly.",
       "Waiting receipts will print by themselves.",
     ],

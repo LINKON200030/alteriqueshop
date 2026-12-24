@@ -11,10 +11,16 @@ what the owner has to arrange. Technical background is in `OPERATIONS.md`.
 ### Vercel (where the shop system runs)
 
 1. Import the **alteriqueshop** repository (not the AlteriqueUk website).
-2. `vercel.json` already sets the region to **London (lhr1)** and calls the
-   watchdog (`/api/cron/monitor`) **every 2 minutes**.
-   - A cron every 2 minutes needs the **Vercel Pro** plan. On the free (Hobby)
-     plan Vercel only allows one run a day, and fault emails would arrive late.
+2. `vercel.json` already sets:
+   - the region to **Dublin (dub1)**, next to the database in Ireland, so every till
+     request is a short hop;
+   - the watchdog (`/api/cron/monitor`) **every 2 minutes**;
+   - the backup check (`/api/cron/backup`) **every hour** (it backs up every 2 hours while
+     the shop is open and once after closing; see "Backups" below).
+   These need the **Vercel Pro** plan: on the free (Hobby) plan Vercel only runs a cron
+   once a day, so fault emails would arrive late and backups would be daily.
+   **We do not use Vercel Static IPs** (an extra $100 a month); Atlas is opened as
+   described below instead.
 3. Project → Settings → Environment Variables (Production):
 
 | Name | What to put |
@@ -23,32 +29,79 @@ what the owner has to arrange. Technical background is in `OPERATIONS.md`.
 | `AUTH_SECRET` | A long random string: `openssl rand -hex 32` |
 | `STAFF_PASSWORD_HASH` | From `npm run hash-password` (the staff password is never stored itself) |
 | `PRINT_AGENT_TOKEN` | Another random string. The same value goes in `agent/.env.agent` on the till PC |
-| `CRON_SECRET` | Another random string. Vercel sends it to the watchdog by itself |
+| `CRON_SECRET` | Another random string. Vercel sends it to the watchdog and the backup check by itself |
 | `MONITOR_IN_PROCESS` | `0` |
-| `ALERT_EMAIL` | The owner's email, for fault alerts |
+| `ALERT_EMAIL` | The owner's email, for fault alerts and failed backups |
 | `APP_URL` | The shop system's address, e.g. `https://alterique-shop.vercel.app` (used for the link in alert emails) |
-| `ALERT_HOURS`, `ALERT_DAYS` | Shop hours, e.g. `08:30-18:30` and `1-6` (no alerts at night) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | The mail account that sends receipts and alerts |
+| `ALERT_HOURS`, `ALERT_DAYS` | Opening hours, e.g. `08:30-18:30` and `1-6` (Mon–Sat). Used for alerts **and** the backup times |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Brevo, see "Email" below |
+| `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2, see "Backups" below |
+| `BACKUP_KEEP_DAYS` | `30` (the default) |
 | `WEBSITE_API_URL`, `WEBSITE_API_TOKEN` | Only if the website admin is used |
 
 Do **not** set `COOKIE_INSECURE` on Vercel.
 
-4. Deploy, then on a computer with this folder, create a file `.env.local` containing one
-   line, `MONGODB_URI="…the Atlas connection string…"`, and run (in PowerShell or cmd):
-   `npm run ensure-indexes`. This makes duplicates impossible at database level. The same
-   file is used by `npm run backup` and `npm run restore`. Keep it private; delete it from
-   any computer that is not the owner's.
+4. Deploy, then run `npm run ensure-indexes` once against the live database (it makes
+   duplicates impossible at database level). Do this **on the owner's own computer, never
+   the till PC**: create a file `.env.local` in this folder with one line,
+   `MONGODB_URI="…the Atlas connection string…"`, run `npm run ensure-indexes` (PowerShell
+   or cmd), then delete `.env.local` again. **The database password never goes on the
+   shop PC**: the till PC only has the print agent's token.
 
 ### MongoDB Atlas (the database)
 
-1. Create the cluster in **London: AWS eu-west-2**.
-2. Use a paid tier (**M10 or above**) and turn on **Cloud Backup with continuous
-   backup / point-in-time restore**. The free tier has no backups.
-3. Database user with a long password, access to the `alterique` database only.
-4. Network Access: allow Vercel (Atlas → Network Access; for Vercel this is usually
-   `0.0.0.0/0` with a strong password, or Vercel's static IPs on Pro).
-5. Also keep your own copy: `npm run backup` weekly (with the `.env.local` above), stored
-   off the PC (see OPERATIONS.md §3).
+1. Create a **Flex** cluster in **Ireland: AWS eu-west-1** (the Vercel region `dub1` is
+   next to it). Flex is a replica set, so orders and payments are still saved together.
+2. **Database Access** → add a database user with a **long random password** (use Atlas's
+   *Autogenerate Secure Password*) and **only** the role *readWrite* on the database
+   `alterique` (Specific Privileges → readWrite @ alterique). Not "Atlas admin", not
+   "read and write to any database".
+3. **Network Access** → *Allow access from anywhere* (`0.0.0.0/0`). Vercel's addresses
+   change all the time, so a fixed list cannot work without paid Static IPs. The database
+   is protected by the long random password and by that user only being able to use the
+   `alterique` database. Never share the connection string; if it leaks, change the
+   user's password in Atlas and in Vercel.
+4. Backups: Flex keeps **one snapshot a day** by itself. On top of that the shop system
+   saves its own backups to Cloudflare R2 every 2 hours (below).
+
+### Backups (Cloudflare R2)
+
+1. Cloudflare → **R2** → *Create bucket*, e.g. `alterique-backups`, location *Automatic*
+   (or EU). Leave **Public access off**: the bucket stays private.
+2. R2 → *Manage R2 API Tokens* → *Create API token* → permission **Object Read & Write**,
+   applied to **that bucket only**. Copy the *Access Key ID* and *Secret Access Key* into
+   Vercel (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), and the bucket name (`R2_BUCKET`)
+   and your Cloudflare *Account ID* (`R2_ACCOUNT_ID`, shown on the R2 page).
+3. What happens then, by itself:
+   - every 2 hours while the shop is open, and once after closing, a backup of the whole
+     database is saved as `backups/alterique-YYYY-MM-DD-HHMM.json.gz` (time in UTC);
+   - backups older than **30 days** are deleted;
+   - if a backup fails, **you get an email** ("Backup FAILED"), and "Resolved" when the
+     next one works. It retries every hour.
+4. **Check it on day one:** Vercel → Project → Settings → Cron Jobs →
+   `/api/cron/backup` → **Run** (the very first run always makes a backup). Then look in
+   the R2 bucket: a new `backups/alterique-….json.gz` file should be there.
+5. **Restore** (on the owner's computer, never the till PC):
+   1. Cloudflare → R2 → the bucket → `backups/` → choose the file → **Download**.
+   2. In this folder, put the target database's connection string in `.env.local`
+      (a new, empty Atlas database to check a backup; the live one only to recover).
+   3. `npm run restore -- C:\path\to\alterique-….json.gz` shows what it would do;
+      add `--yes` to do it. Then `npm run ensure-indexes`. Delete `.env.local` afterwards.
+   Test this once before the trial week, into an empty database, and compare the counts it
+   prints with the shop's Orders and Customers pages.
+
+### Email (Brevo)
+
+1. Brevo → *SMTP & API* → **SMTP** tab: note the login and create an **SMTP key**.
+2. Vercel: `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_USER=` the Brevo SMTP
+   login, `SMTP_PASS=` the SMTP key, `MAIL_FROM="Alterique <receipts@your-domain>"`
+   (a sender or domain verified in Brevo → *Senders, domains & dedicated IPs*).
+3. **Turn off Brevo's IP blocking for SMTP keys** (Brevo → Security → *Authorised IPs* →
+   deactivate blocking of unknown IP addresses). Vercel sends from addresses that keep
+   changing; with blocking on, Brevo refuses them and **every receipt email and fault
+   alert is silently lost**.
+4. Check: Settings in the shop system → send a test receipt to yourself, and switch the
+   print agent off for 5 minutes during opening hours: an alert email should arrive.
 
 ### The till PC (Windows 11, touchscreen)
 
@@ -101,6 +154,11 @@ a power cut and printing stops.
 Tick each one. Do this before the trial week.
 
 **Roll printer (Bixolon)**
+- [ ] The roll in the printer is **76mm wet-strength** paper (it says so on the box), not
+      plain paper. Receipts and garment tags come off the same roll, and the tags go
+      through cleaning with the garment.
+- [ ] Wash test: print a garment tag, pin it to a scrap of cloth and send it through one
+      dry-clean and one wet-clean cycle. The tag must come back whole, with the number readable.
 - [ ] Settings → **Print a test page**. The ruler `1234567890…` (40 characters) fits the
       paper exactly, with no wrap and nothing cut off. The `£` sign prints as £.
 - [ ] Big order number and bold lines are clear; the paper cuts after each slip.
@@ -165,7 +223,9 @@ payment are never doubled.
 
 **The roll printer stops** (red bar: *Printer is…*)
 - Follow the steps in the red bar (paper, cover, power). Waiting receipts print by themselves.
-- Paper: 76mm **plain** paper, not thermal. Ribbon faint: change the ribbon.
+- Paper: only **76mm wet-strength** rolls, **never plain paper** (and never thermal). The
+  garment tags come off the same roll and go through cleaning; a plain-paper tag falls
+  apart and the garment loses its number. Ribbon faint: change the ribbon.
 - Customer cannot wait: carry on taking orders. Reprint their receipt later on the
   Brother (Orders → Print → A5).
 
@@ -191,8 +251,7 @@ Run both systems for a week. Every order goes into both.
 
 Every evening:
 - [ ] Reports → Daily on the new till. Write down: **orders**, **total sales**,
-      **card**, **cash**, **total taken** (shown as "Total in the drawer": it is card + cash
-      together, not the notes in the drawer), **still owed**.
+      **card**, **cash**, **total taken** (card + cash together), **still owed**.
 - [ ] Count the cash drawer. It must equal **Cash** on the daily report.
 - [ ] Card machine end-of-day total. It must equal **Card** on the daily report.
 - [ ] Compare orders and sales with the current system. Any difference: find the order
@@ -224,6 +283,10 @@ totals from the current system. Switch over when a full week matches to the penn
       printer, so a short power cut does not stop the shop.
 - [ ] **4G backup internet**: a 4G router or a phone hotspot that the till PC knows the
       password for. Test it once.
-- [ ] Vercel **Pro** plan (for the 2-minute watchdog) and Atlas **M10+** with backups.
-- [ ] A spare roll of 76mm plain paper and a spare ribbon at the till, toner for the Brother.
+- [ ] Vercel **Pro** plan (for the 2-minute watchdog and the 2-hourly backups). No Static IPs add-on.
+- [ ] MongoDB Atlas **Flex** cluster in Ireland (AWS eu-west-1).
+- [ ] A **Cloudflare** account with R2 (the backups; a few pence a month at this size).
+- [ ] A **Brevo** account for email, with a verified sender, and IP blocking for SMTP keys **off**.
+- [ ] **76mm wet-strength rolls** for the Bixolon: a box in stock and a spare roll at the
+      till, never plain paper. A spare ribbon, and toner for the Brother.
 - [ ] Who is told about faults: set `ALERT_EMAIL`.

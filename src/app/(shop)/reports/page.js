@@ -132,7 +132,7 @@ export default function Reports() {
               <h2>Money taken</h2>
               {!r.byPayment.length && <div className="small">Nothing taken in this period.</div>}
               {r.byPayment.map((p) => <div key={p._id} className="between"><span>{METHOD_LABEL[p._id] || p._id}</span><strong>{signedGbp(p.taken)}</strong></div>)}
-              <div className="between" style={{ paddingTop: 10, borderTop: "1px solid var(--line-2)" }}><span style={{ fontWeight: 600 }}>Total in the drawer</span><strong>{signedGbp(s.taken)}</strong></div>
+              <div className="between" style={{ paddingTop: 10, borderTop: "1px solid var(--line-2)" }}><span style={{ fontWeight: 600 }}>Total taken</span><strong>{signedGbp(s.taken)}</strong></div>
               {r.byPaymentKind?.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 8, borderTop: "1px solid var(--line-2)" }}>
                   {r.byPaymentKind.map((k) => <div key={k._id} className="between small"><span>{KIND_LABEL[k._id] || k._id}</span><span>{signedGbp(k.taken)}</span></div>)}

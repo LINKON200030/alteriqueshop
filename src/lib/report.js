@@ -81,7 +81,12 @@ export async function buildReport(period, date) {
     end,
     summary: { ...totals, taken },
     byCategory,
-    byPayment,
+    // Card and Cash always appear, each on its own line (£0.00 if none), so staff
+    // count the cash drawer against Cash, never against the total.
+    byPayment: [
+      ...["card", "cash"].map((m) => byPayment.find((p) => p._id === m) || { _id: m, payments: 0, taken: 0 }),
+      ...byPayment.filter((p) => !["card", "cash"].includes(p._id)),
+    ],
     byPaymentKind,
     owed,
     byDay,

@@ -1,8 +1,27 @@
 # Changelog
 
+## 2026-12-24 — Go-live changes (paper, reports, hosting, backups, email)
+
+- **Roll paper: 76mm wet-strength only, never plain paper.** Receipts and garment tags share one
+  roll and the tags go through cleaning. The till's red bar, Settings, the print agent's window
+  and the out-of-paper email all say so; GO-LIVE.md adds a wash test for a tag.
+- **Reports say "Total taken"** (card + cash) instead of "Total in the drawer", on screen, A4 and
+  the roll. **Card** and **Cash** are always on their own lines, even at £0.00, so the drawer is
+  counted against Cash.
+- **Hosting in Ireland:** Vercel region `dub1`, beside MongoDB Atlas Flex in AWS eu-west-1. No
+  Vercel Static IPs: Atlas allows access from anywhere, protected by a long random password and a
+  user that can only use the `alterique` database.
+- **Automatic backups to a private Cloudflare R2 bucket:** an hourly Vercel cron
+  (`/api/cron/backup`) saves one every 2 hours while the shop is open and once after closing,
+  keeps 30 days, and emails the owner if one fails ("Resolved" when the next works). Runs on
+  the server, so the database password is never on the shop PC. Same archive format as
+  `npm run backup`; `npm test` restores one from a fake R2 bucket into an empty database.
+- **Email through Brevo SMTP (port 587).** Docs say to turn off Brevo's IP blocking for SMTP
+  keys, because Vercel's address changes.
+
 ## 2026-12-24 — Ready for the shop (go-live)
 
-- **Roll printer is now the Bixolon SRP-275III** (impact, 76mm plain paper): 40 characters a
+- **Roll printer is now the Bixolon SRP-275III** (impact, 76mm paper): 40 characters a
   line in font B, big text with ESC ! (it has no GS !), shortened names and long tag lists
   fit the paper, no barcodes. Every byte is checked against the Bixolon manual in `npm test`.
 - **Take order prints the customer receipt and then the shop copy by itself.** They are queued
@@ -13,7 +32,7 @@
 - Nothing opens a new tab (WhatsApp opens the app); every button staff tap is at least 44px.
 - Order numbers no longer skip when the same order is sent twice at once.
 - The print agent waits through a paper-out and finishes the same receipt; staff see steps.
-- `vercel.json` (London region, watchdog every 2 minutes); fault emails are sent with `after()`.
+- `vercel.json` (region, watchdog every 2 minutes); fault emails are sent with `after()`.
 - `install-till.bat` / `uninstall-till.bat` set up the till PC in one go. See `GO-LIVE.md`.
 - `npm test`: money to the penny, 200 orders from 3 tills, outages, backup/restore, sign-in,
   screenshots and PDFs.

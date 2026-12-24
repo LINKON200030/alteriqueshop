@@ -143,6 +143,8 @@ test("Take order: the customer copy prints by itself, then the shop copy; tags o
 test("money: card, cash, deposit then balance, discount and refund match to the penny", async () => {
   const date = today();
   const reportBefore = (await till.get(`/api/reports?period=daily&date=${date}`)).data;
+  // Card and Cash are always listed on their own lines, even before any cash is taken.
+  assert.deepEqual(reportBefore.byPayment.slice(0, 2).map((p) => p._id), ["card", "cash"]);
   const c = await customer("Money Test");
   const P = { trouser: 2200, zip: 3450, suit: 1895, curtain: 1240 };
 
@@ -341,7 +343,14 @@ test("paper runs out: receipts wait, staff see what to do, then each prints once
   }
   assert.ok(warn, "warning shown");
   assert.match(warn.title, /OUT OF PAPER/);
-  assert.ok(warn.steps.some((s) => /76mm/.test(s)), "steps mention the right roll");
+  assert.ok(warn.steps.some((s) => /76mm WET-STRENGTH/.test(s) && /never plain paper/.test(s)), "steps say: 76mm wet-strength, never plain paper");
+  // Out of paper for more than 2 minutes: the owner gets an email with the same steps.
+  await db.db.collection("agentstatuses").updateMany({}, { $set: { printerSince: new Date(Date.now() - 5 * 60 * 1000) } });
+  await till.call("GET", "/api/cron/monitor", undefined, { headers: { Authorization: `Bearer ${CRON_SECRET}` } });
+  const paperMail = await mail.waitFor((m) => /OUT OF PAPER/.test(m.subject));
+  const paperText = paperMail.body.replace(/=\r?\n/g, ""); // undo quoted-printable line wrapping
+  assert.match(paperText, /76mm WET-STRENGTH/);
+  assert.match(paperText, /never plain paper/);
   assert.equal(printer.slips.length, n0, "nothing printed while out of paper");
   // Waiting: either still queued, or sent and held by the agent until paper is in.
   assert.ok(["queued", "printing"].includes((await db.db.collection("printjobs").findOne({ key: `receipts:${o1.orderNo}` })).status));

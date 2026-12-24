@@ -2,7 +2,7 @@
 
 Point-of-sale and CRM for Alterique (alterations, dry cleaning, bridal, curtains), London.
 Owner-facing, used on a Windows 11 till PC (15.6" touchscreen, no keyboard, Chrome in kiosk mode at
-1536x864 CSS px) with a Bixolon SRP-275III roll printer (impact, 76mm plain paper, cutter, network) and a
+1536x864 CSS px) with a Bixolon SRP-275III roll printer (impact, 76mm wet-strength paper shared by receipts and garment tags, cutter, network) and a
 Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a day.
 
 ## Stack and conventions
@@ -42,6 +42,11 @@ Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a d
   `POST /api/orders/[id]/refund` only (reason + cash/card, atomic, writes a negative `refund` Payment);
   refunded orders are excluded from sales.
 - **Receipts out**: `POST /api/orders/[id]/send` (email via `src/lib/mailer.js`; WhatsApp/SMS logged).
+- **Hosting**: Vercel `dub1` (Dublin) beside Atlas **Flex** in eu-west-1; Atlas open to `0.0.0.0/0`
+  (no Vercel Static IPs) with a long random password and a user limited to `alterique`. Email: Brevo SMTP 587.
+- **Backups**: `/api/cron/backup` (hourly Vercel cron; due rule in `src/lib/backupSchedule.js`, upload/prune in
+  `src/lib/backup.js`) writes the `npm run backup` archive format to a private Cloudflare R2 bucket every 2h
+  while open + once after closing, keeps 30 days, alerts on failure. Never put `MONGODB_URI` on the till PC.
 - **Faults**: `src/lib/monitor.js` (started by `src/instrumentation.js`, or `/api/cron/monitor`) emails
   `ALERT_EMAIL` via `src/lib/alerts.js` (de-duplicated in the `Alert` collection). Staff see
   `/api/status` warnings in `StatusBanner`; plain-English steps live in `src/lib/printerHelp.js`.
@@ -81,7 +86,7 @@ Brother HL-L2445DW laser printer (Wi-Fi, Windows default). 100-200 customers a d
 - `agent/windows/` — the till PC installer (`install-till.bat` / `uninstall-till.bat` at the root call these).
 - `src/app/api/` — `customers`, `customers/[id]`, `services`, `orders`, `orders/[id]`, `reports`, `login`, `logout`.
 - `src/app/(shop)/prices` — price list admin; `src/app/(shop)/settings` — shop details.
-- `src/models/` — Customer, Service, Order, Counter, Payment, Settings, LoginAttempt.
+- `src/models/` — Customer, Service, Order, Counter, Payment, Settings, LoginAttempt, PrintJob, Alert, BackupState.
 - `scripts/` — `seed.mjs` (sample prices), `hash-password.mjs`, `backup.mjs`, `restore.mjs`,
   `backfill-payments.mjs`, `ensure-indexes.mjs` (keep its index list in step with the models). Scripts are `.mjs` because the package is CommonJS; do **not**
   import from `src/` in them (Node would parse those `.js` files as CJS and fail).
