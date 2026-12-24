@@ -2,6 +2,9 @@
 export const gbp = (pence = 0) =>
   "£" + (pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// For figures that can go negative (refunds): "-£5.00" rather than "£-5.00".
+export const signedGbp = (pence = 0) => (pence < 0 ? "-" + gbp(-pence) : gbp(pence || 0)); // "|| 0" also turns -0 into 0
+
 export const toPence = (pounds) => Math.round(Number(pounds || 0) * 100);
 
 // Works out an order's totals from its items and discount.

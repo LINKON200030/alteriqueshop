@@ -4,7 +4,7 @@
 // connection, a timeout, or a server error shows a message instead of leaving a
 // button stuck on "Saving…".
 
-export async function api(url, { method = "GET", body, timeoutMs = 15000, signal } = {}) {
+export async function api(url, { method = "GET", body, raw, timeoutMs = 15000, signal } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new DOMException("timeout", "TimeoutError")), timeoutMs);
   // Let a caller cancel too (e.g. a newer search superseding an older one).
@@ -13,8 +13,9 @@ export async function api(url, { method = "GET", body, timeoutMs = 15000, signal
   try {
     const res = await fetch(url, {
       method,
+      // `raw` is a Blob, sent as it is; the browser sets its type.
       headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal: ctrl.signal,
     });
     let data = null;
@@ -36,6 +37,26 @@ export async function api(url, { method = "GET", body, timeoutMs = 15000, signal
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+// Saves a file from the server (e.g. a PDF report) to this computer. Like api(),
+// it never throws: resolves to { ok, error }.
+export async function download(url, { timeoutMs = 60000 } = {}) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    if (res.status === 401) window.location.href = "/login?next=" + encodeURIComponent(window.location.pathname);
+    if (!res.ok) return { ok: false, error: (await res.json().catch(() => null))?.error || `Server error (${res.status})` };
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || "download";
+    const href = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), { href, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 60000);
+    return { ok: true, error: null };
+  } catch {
+    return { ok: false, error: "Could not download the file. Check the connection and try again." };
   }
 }
 

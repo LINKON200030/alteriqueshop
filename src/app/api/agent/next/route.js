@@ -6,7 +6,8 @@ import PrintJob, { AgentStatus } from "@/models/PrintJob";
 import Order from "@/models/Order";
 import Customer from "@/models/Customer";
 import { getSettings } from "@/models/Settings";
-import { renderJob, renderTestPage } from "@/lib/escpos";
+import { buildReport } from "@/lib/report";
+import { renderDailyReport, renderJob, renderTestPage } from "@/lib/escpos";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -54,6 +55,9 @@ export const GET = route(async (req) => {
     let bytes;
     if (job.kind === "test") {
       bytes = renderTestPage(shop);
+    } else if (job.kind === "report") {
+      // Figures are read as it prints, so a slip that waited for paper is up to date.
+      bytes = renderDailyReport({ report: await buildReport("daily", job.reportDate), shop });
     } else {
       const order = await Order.findOne({ orderNo: job.orderNo }).lean();
       if (!order) throw new Error(`Order ${job.orderNo} no longer exists`);

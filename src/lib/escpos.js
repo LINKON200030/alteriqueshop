@@ -6,10 +6,11 @@
 //
 // Node runtime only (uses Buffer).
 
-import { gbp } from "@/lib/money";
+import { gbp, signedGbp } from "@/lib/money";
 import { displayPhone } from "@/lib/phone";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { paymentStatusOf, PAYMENT_LABEL } from "@/lib/paymentStatus";
+import { averageOrder, KIND_LABEL, METHOD_LABEL, reportTitle } from "@/lib/reportText";
 
 // 80mm paper at Font A is 48 characters wide. 58mm paper would be 32.
 export const COLS = 48;
@@ -200,6 +201,47 @@ export function renderJob({ order, customer, shop, copies }) {
   }
 
   return Buffer.concat(chunks);
+}
+
+// End-of-day sales report. Keep src/app/print/report/[date] in step with this.
+export function renderDailyReport({ report, shop }) {
+  const s = report.summary;
+  const r = new Receipt();
+  const heading = (t) => r.divider().bold(true).line(t).bold(false);
+  const total = (label, pence) => r.size(1).bold(true).pair(label, signedGbp(pence)).bold(false).size(0);
+
+  r.init().align("center");
+  r.size(1).bold(true).line(shop?.shopName || "Alterique").size(0);
+  r.line("DAILY SALES REPORT").bold(false);
+  r.line(reportTitle(report));
+  r.align("left");
+
+  heading("SALES");
+  r.pair("Orders taken", s.orders);
+  r.pair("Average order", gbp(averageOrder(s)));
+  r.pair("Before discount", gbp(s.gross));
+  r.pair("Discounts", signedGbp(-s.discounts));
+  total("TOTAL SALES", s.sales);
+  r.pair("VAT included (20%)", gbp(s.vat));
+
+  heading("BY SERVICE TYPE (before discount)");
+  if (!report.byCategory.length) r.line("No sales.");
+  for (const c of report.byCategory) r.pair(`${c.items}x ${c._id}`, gbp(c.gross));
+
+  heading("MONEY TAKEN");
+  if (!report.byPayment.length) r.line("Nothing taken.");
+  for (const p of report.byPayment) r.pair(METHOD_LABEL[p._id] || p._id, signedGbp(p.taken));
+  total("TOTAL TAKEN", s.taken);
+  if (report.byPaymentKind.length) {
+    r.line("Made up of:");
+    for (const k of report.byPaymentKind) r.pair(`  ${KIND_LABEL[k._id] || k._id}`, signedGbp(k.taken));
+  }
+
+  r.divider();
+  r.pair("Orders collected", report.collected);
+  r.pair("Still owed on this day's orders", gbp(report.owed));
+  r.divider().align("center").line(`Printed ${fmtDateTime(new Date())}`).align("left");
+  return r.cut().build();
 }
 
 // A self-test page, so the printer can be proved working before a real order.

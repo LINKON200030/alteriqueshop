@@ -50,6 +50,15 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
   `src/models/PrintJob.js`; the shop laptop runs `agent/print-agent.mjs`, which polls `/api/agent/next`
   with a bearer `PRINT_AGENT_TOKEN` and writes the bytes to the printer. Keep receipt layout in `escpos.js`
   so the agent never needs reinstalling. `src/app/print/[id]` is now only a preview/fallback.
+- **Reports**: figures come only from `buildReport()` in `src/lib/report.js`; wording from `src/lib/reportText.js`.
+  Daily prints on the thermal printer (`PrintJob` kind `report`, `renderDailyReport()` in `escpos.js`, preview at
+  `/print/report/[date]`). Weekly and monthly are A4 PDFs from `/api/reports/pdf` (`src/lib/reportPdf.js`, pdfkit,
+  fonts in `src/assets/fonts`).
+- **Website** (`/website`): manages the public site (separate AlteriqueUk repo, own MongoDB) through its API,
+  server to server: `src/lib/website.js` + the allow-list in `src/app/api/website/[...path]`. Never share the two
+  databases (both have a `customers` collection). Editable fields are defined in that repo's
+  `server/utils/siteContent.js`; `src/components/website/Fields.js` draws whatever it describes.
+  Never return the website's 401 to the browser: `api()` treats 401 as a till sign-out.
 
 ## Layout
 - `src/app/(shop)/` — pages with the sidebar: till (`page.js`), `orders`, `customers`, `customers/[id]`, `reports`, `partners`.
@@ -65,7 +74,7 @@ Owner-facing, used on a till computer with an 80mm thermal printer.
 Till with customer search/new customer, services by category (repairs inside Alterations), discount,
 print popup (customer copy / shop copy / garment tags), orders and status, WhatsApp ready message,
 customers with full history, daily/weekly/monthly reports that print.
-Retail partners page stays as a static layout until its logic is designed. Website editor and online booking come later.
+Retail partners page stays as a static layout until its logic is designed. Online booking comes later.
 
 ## Done
 1. ~~Price list admin page~~ — `/prices`. Editing a price never rewrites past orders (items keep a snapshot);
@@ -76,6 +85,7 @@ Retail partners page stays as a static layout until its logic is designed. Websi
 - Security hardening: scrypt password, expiring signed sessions, login lockout, CSP + security headers.
 - Backups: `npm run backup` / `npm run restore` (Extended JSON, type-faithful). Restore tested end to end.
 - Direct thermal printing via a queue + on-site print agent — no Chrome dialog.
+- Website admin inside the shop system (`/website`): quotes, messages, blog, page text and pictures.
 - Printer by IP with live status (paper/cover/off), staff warning bar incl. network drop,
   email alerts on faults, payment stages Due/Paid/Refunded, refund/cancel with reason,
   receipts by email/WhatsApp/text.
@@ -85,7 +95,7 @@ Retail partners page stays as a static layout until its logic is designed. Websi
 5. Edit an order before work starts (cancel/refund is done).
 6. Report print layout to the owner's sample (he will provide it).
 7. Per-staff logins and roles (owner vs staff) if he wants to see who took each order.
-8. Later: retail partner billing, online booking, website content editor.
+8. Later: retail partner billing, online booking.
 
 ## Testing
 Local: `npm run dev:db` (persistent replica set on port 27027, data in `.localdb/`) then `npm run dev`.

@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import { gbp } from "@/lib/money";
-import { fmtDate } from "@/lib/dates";
-import { api } from "@/lib/http";
+import { gbp, signedGbp } from "@/lib/money";
+import { api, download } from "@/lib/http";
+import { toast } from "@/components/Toaster";
+import { KIND_LABEL, METHOD_LABEL, PERIOD_LABEL, reportTitle } from "@/lib/reportText";
 
-const PERIODS = [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"]];
-const PAY = { card: "Card", cash: "Cash", transfer: "Bank transfer" };
-const KIND = { deposit: "Deposits", balance: "Balances at collection", full: "Paid in full", refund: "Refunds" };
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" }); // YYYY-MM-DD
 
 export default function Reports() {
@@ -15,6 +13,7 @@ export default function Reports() {
   const [r, setR] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -27,13 +26,26 @@ export default function Reports() {
     return () => ctrl.abort();
   }, [period, date, attempt]);
 
-  const title = r
-    ? period === "daily"
-      ? fmtDate(r.start, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-      : period === "weekly"
-        ? `Week of ${fmtDate(r.start, { day: "numeric", month: "long", year: "numeric" })}`
-        : fmtDate(r.start, { month: "long", year: "numeric" })
-    : "";
+  // Daily goes to the thermal printer through the same queue as receipts.
+  async function printDaily() {
+    setBusy(true);
+    const res = await api("/api/print-jobs", { method: "POST", body: { kind: "report", date } });
+    const status = res.ok ? await api("/api/status") : null;
+    setBusy(false);
+    if (!res.ok) return toast(res.error || "Could not send to the printer");
+    const problem = status.ok && status.data.warnings?.find((w) => w.key === "agent" || (w.key === "printer" && w.severity === "error"));
+    toast(problem ? `Report is queued but will NOT print yet: ${problem.title}` : "Daily report sent to the printer");
+  }
+
+  // Weekly and monthly are saved as an A4 PDF.
+  async function savePdf() {
+    setBusy(true);
+    const res = await download(`/api/reports/pdf?period=${period}&date=${date}`);
+    setBusy(false);
+    toast(res.ok ? "PDF saved to your downloads" : res.error);
+  }
+
+  const title = r ? reportTitle(r) : "";
   const s = r?.summary;
   const max = r ? Math.max(1, ...r.byDay.map((d) => d.sales)) : 1;
 
@@ -43,11 +55,18 @@ export default function Reports() {
         <div><div className="eyebrow">{title || "…"}</div><h1>Sales report</h1></div>
         <div className="row no-print">
           <div className="seg" aria-label="Report period">
-            {PERIODS.map(([v, l]) => <button key={v} type="button" aria-pressed={period === v} onClick={() => setPeriod(v)}>{l}</button>)}
+            {Object.entries(PERIOD_LABEL).map(([v, l]) => <button key={v} type="button" aria-pressed={period === v} onClick={() => setPeriod(v)}>{l}</button>)}
           </div>
           <label htmlFor="rd" className="sr-only">Date</label>
           <input id="rd" className="input" type="date" style={{ width: 170 }} value={date} onChange={(e) => setDate(e.target.value || today())} />
-          <button type="button" className="btn dark" onClick={() => window.print()}>Print report</button>
+          {period === "daily" ? (
+            <>
+              <a className="btn" href={`/print/report/${date}`} target="_blank" rel="noreferrer">Preview</a>
+              <button type="button" className="btn dark" onClick={printDaily} disabled={busy || !r}>{busy ? "Sending…" : "Print daily report"}</button>
+            </>
+          ) : (
+            <button type="button" className="btn dark" onClick={savePdf} disabled={busy || !r}>{busy ? "Preparing…" : "Save as PDF"}</button>
+          )}
         </div>
       </header>
 
@@ -92,11 +111,11 @@ export default function Reports() {
             <div className="card white" style={{ flex: "1 1 260px", fontSize: 14, gap: 10 }}>
               <h2>Money taken</h2>
               {!r.byPayment.length && <div className="small">Nothing taken in this period.</div>}
-              {r.byPayment.map((p) => <div key={p._id} className="between"><span>{PAY[p._id] || p._id}</span><strong>{gbp(p.taken)}</strong></div>)}
-              <div className="between" style={{ paddingTop: 10, borderTop: "1px solid var(--line-2)" }}><span style={{ fontWeight: 600 }}>Total in the drawer</span><strong>{gbp(s.taken)}</strong></div>
+              {r.byPayment.map((p) => <div key={p._id} className="between"><span>{METHOD_LABEL[p._id] || p._id}</span><strong>{signedGbp(p.taken)}</strong></div>)}
+              <div className="between" style={{ paddingTop: 10, borderTop: "1px solid var(--line-2)" }}><span style={{ fontWeight: 600 }}>Total in the drawer</span><strong>{signedGbp(s.taken)}</strong></div>
               {r.byPaymentKind?.length > 0 && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 8, borderTop: "1px solid var(--line-2)" }}>
-                  {r.byPaymentKind.map((k) => <div key={k._id} className="between small"><span>{KIND[k._id] || k._id}</span><span>{gbp(k.taken)}</span></div>)}
+                  {r.byPaymentKind.map((k) => <div key={k._id} className="between small"><span>{KIND_LABEL[k._id] || k._id}</span><span>{signedGbp(k.taken)}</span></div>)}
                 </div>
               )}
               <div className="between small" style={{ paddingTop: 8, borderTop: "1px solid var(--line-2)" }}><span>Still owed on orders taken in this period</span><span>{gbp(r.owed || 0)}</span></div>

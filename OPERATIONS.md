@@ -163,6 +163,12 @@ when it was taken. This is what makes the daily report match the drawer:
 - Taking a balance at collection asks **Paid cash / Paid card**, so card
   balances are not counted as cash in the drawer.
 
+### Printing and saving reports
+
+- **Daily**: *Print daily report* sends an 80mm slip to the thermal printer, through
+  the same queue as receipts. *Preview* shows it on screen, with a browser-print fallback.
+- **Weekly / monthly**: *Save as PDF* downloads an A4 report. The letterhead comes from Settings.
+
 ### Safe against double clicks and dropped wifi
 
 - Every ticket on the till carries its own request id. If the connection drops
@@ -358,6 +364,7 @@ fire on cash payments.
 | Set a service to quoted-at-the-counter pricing | **Price list** -> Fixed / **Variable** |
 | Shop name, address, phone, VAT, receipt footer | **Settings** page |
 | Daily / weekly / monthly takings | **Reports** page |
+| Website quotes, messages, blog, text and pictures | **Website** page (§6b) |
 
 ### Fixed vs variable prices
 
@@ -380,6 +387,34 @@ reprints exactly as issued.
 
 A service that has appeared on any order cannot be deleted; it is hidden
 instead, so history stays readable. Only a never-sold service is truly removed.
+
+---
+
+## 6b. The public website
+
+The **Website** page manages the public site, which is a separate project
+(AlteriqueUk) with its own server and database. This system only talks to its API.
+
+| Tab | What it does |
+|---|---|
+| Quote requests | Requests from the website form, with photos. Set the status, call / WhatsApp / email, or save the sender as a customer |
+| Messages | Messages from the contact page |
+| Blog | Write, edit, hide or delete posts, with a picture |
+| Text & pictures | Contact details, opening hours, home page, service pages, gallery, reviews |
+
+Changes show on the website within a few minutes. **Go back to the original**
+restores a section's first text. Everyone who can sign in to the till can use
+this page, because there is one shared password. The contact details here are the
+website's; the ones printed on receipts are in **Settings**.
+
+**Connecting it (once):**
+
+1. Make a token: `openssl rand -hex 32`.
+2. On the website's API server set `POS_API_TOKEN` to it, and the `R2_*` picture
+   storage settings if they are not there yet. Pictures cannot be uploaded without them.
+3. Here set `WEBSITE_API_TOKEN` to the same value and `WEBSITE_API_URL` to the
+   API server's address. If the picture bucket has its own domain, also set
+   `WEBSITE_IMAGE_HOST` before building.
 
 ---
 

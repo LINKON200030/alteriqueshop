@@ -13,7 +13,8 @@ const PrintJobSchema = new mongoose.Schema(
   {
     orderNo: { type: String, required: true, index: true },
     copies: { type: [String], default: ["customer", "shop", "tags"] },
-    kind: { type: String, default: "order" }, // "order" | "test"
+    kind: { type: String, default: "order" }, // "order" | "test" | "report"
+    reportDate: String, // YYYY-MM-DD, for kind "report" (the daily sales report)
 
     status: { type: String, enum: PRINT_STATUSES, default: "queued", index: true },
     attempts: { type: Number, default: 0 },

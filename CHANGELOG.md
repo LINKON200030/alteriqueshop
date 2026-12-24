@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-21 — Website managed from the shop system
+
+- New **Website** page: quote requests with photos and status, contact messages,
+  blog posts, and the website's text, pictures, opening hours, gallery and reviews.
+- A quote's sender can be saved as a customer in one step.
+- Photos are shrunk before upload, which also removes their location data.
+- Two people editing the same section cannot overwrite each other.
+- Needs the matching AlteriqueUk release, `WEBSITE_API_URL` and `WEBSITE_API_TOKEN`.
+
+## 2026-12-18 — Report printing
+
+- **Daily report prints on the thermal printer** as an 80mm slip, via the receipt queue,
+  with an on-screen preview.
+- **Weekly and monthly reports save as a branded A4 PDF** with headline figures, a
+  sales-by-day chart, service types, money taken and a day-by-day table.
+- Screen, slip and PDF share one calculation. Refunds show as `-£5.00`, not `£-5.00`.
+- New dependency: `pdfkit`. Run `npm install` when deploying.
+
 ## 2026-12-17 — Payment stages, refunds, sending receipts, printer by IP, fault alerts
 
 Verified end to end (38 automated checks) against the built app on a replica set,

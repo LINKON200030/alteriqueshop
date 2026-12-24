@@ -3,14 +3,22 @@
 const isProd = process.env.NODE_ENV === "production";
 
 // Fonts are self-hosted by next/font at build time, so no external font host is
-// needed. Nothing in the app calls a third-party origin, which lets the policy
-// stay tight: 'self' everywhere, and no framing at all.
+// needed. The only outside origins are the ones holding the website's pictures,
+// shown on the Website page; everything else is 'self', and no framing at all.
+// WEBSITE_IMAGE_HOST is needed only if the picture bucket has its own domain.
+const websiteImages = [
+  "https://images.unsplash.com",
+  "https://*.r2.dev",
+  "https://*.r2.cloudflarestorage.com",
+  ...(process.env.WEBSITE_IMAGE_HOST ? [`https://${process.env.WEBSITE_IMAGE_HOST}`] : []),
+].join(" ");
+
 const csp = [
   "default-src 'self'",
   // Next.js inlines its bootstrap; dev additionally needs eval for Fast Refresh.
   `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: ${websiteImages}`,
   "font-src 'self' data:",
   // the dev server talks to itself over websockets for hot reload
   `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
@@ -40,6 +48,10 @@ if (isProd) {
 
 const nextConfig = {
   poweredByHeader: false,
+  // pdfkit loads its own data files from disk, so it must not be bundled; the
+  // report PDF also reads the brand fonts at run time.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/api/reports/pdf": ["./src/assets/fonts/*.woff"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

@@ -25,6 +25,11 @@ const I = {
       <path d="M4 9h16l-1.2 10.5a1 1 0 0 1-1 .9H6.2a1 1 0 0 1-1-.9L4 9Z" /><path d="M4 9l1.8-4.4A1 1 0 0 1 6.7 4h10.6a1 1 0 0 1 .9.6L20 9" /><path d="M9.5 13h5" />
     </svg>
   ),
+  website: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17" /><path d="M12 3.5c5 5 5 12 0 17c-5-5-5-12 0-17Z" />
+    </svg>
+  ),
   prices: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v18" /><path d="M16.5 7.5c-.6-1.2-2.1-2-4.5-2-2.5 0-4 1-4 2.8 0 4 8.5 2.2 8.5 6.2 0 1.9-1.7 3-4.5 3-2.4 0-3.9-.8-4.5-2" />
@@ -49,6 +54,7 @@ const LINKS = [
   ["/customers", "Customers", I.customers],
   ["/partners", "Retail partners", I.partners],
   ["/reports", "Reports", I.reports],
+  ["/website", "Website", I.website],
   ["/prices", "Price list", I.prices],
   ["/settings", "Settings", I.settings],
 ];

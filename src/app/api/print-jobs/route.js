@@ -3,6 +3,7 @@ import { route } from "@/lib/route";
 import { connectDB } from "@/lib/db";
 import PrintJob, { AgentStatus } from "@/models/PrintJob";
 import Order from "@/models/Order";
+import { validDate } from "@/lib/report";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,13 +25,21 @@ export const GET = route(async () => {
   return NextResponse.json({ jobs, waiting, failed, agentLastSeen: agent?.lastSeen || null, agentName: agent?._id || null, printerState: agent?.printerState || null, printerAddress: agent?.printerAddress || null });
 });
 
-// POST /api/print-jobs — queue a print. Body: { orderNo, copies[] } or { kind: "test" }
+// POST /api/print-jobs — queue a print. Body: { orderNo, copies[] }, { kind: "test" }
+// or { kind: "report", date: "YYYY-MM-DD" } for the daily sales report.
 export const POST = route(async (req) => {
   await connectDB();
   const body = await req.json().catch(() => ({}));
 
   if (body.kind === "test") {
     const job = await PrintJob.create({ orderNo: "TEST", copies: [], kind: "test" });
+    return NextResponse.json(job, { status: 201 });
+  }
+
+  if (body.kind === "report") {
+    const date = validDate(body.date);
+    if (!date) return NextResponse.json({ error: "Choose a date for the report" }, { status: 400 });
+    const job = await PrintJob.create({ orderNo: `Report ${date}`, copies: [], kind: "report", reportDate: date });
     return NextResponse.json(job, { status: 201 });
   }
 
